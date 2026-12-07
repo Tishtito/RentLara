@@ -40,11 +40,13 @@ class InvoiceDirectory
         $due = Money::toCents((clone $live)->sum('total_due'));
         $paid = Money::toCents((clone $live)->sum('amount_paid'));
 
+        $excused = Money::toCents((clone $live)->sum('amount_excused'));
+
         return [
             'count' => $this->query($user, $filters)->count(),
             'total_due' => Money::fromCents($due),
             'amount_paid' => Money::fromCents($paid),
-            'outstanding' => Money::fromCents(max(0, $due - $paid)),
+            'outstanding' => Money::fromCents(max(0, $due - $paid - $excused)),
         ];
     }
 

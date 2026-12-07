@@ -36,7 +36,7 @@ Design notes: `docs/SCHEMA.md` (tables, ERD, billing logic) and `docs/SETUP.md` 
    `effective_to` may change). Change a price with `ChargeRateService::change()`. Unit-level rows override
    property-wide ones (`ChargeRateService::resolve()`).
 3. **Arrears are a running balance per lease:**
-   `opening_balance + Σ invoices.current_charges (not void) − Σ confirmed payments`
+   `opening_balance + Σ invoices.current_charges (not void) − Σ confirmed payments − Σ excused balances (not undone)`
    (`LeaseLedgerService::balance()`). Each new bill snapshots it into `invoices.balance_brought_forward`.
 4. **Authorization = Spatie roles/permissions per landlord account** (teams, key `account_id`; `CurrentAccount` is the
    team resolver). Permissions are the `App\Enums\Permission` catalogue (`php artisan permissions:sync`). Built-in role
@@ -184,6 +184,11 @@ rent 20 Oct – 4 Nov (16 of 30 days) 8,000 = **23,000**.
   reading restarts all go through `ChargeExclusionService::forLeaseBill()` (wraps `ChargeRateService::forBill`, same switch-over rules:
   first excused bill keeps last usage if read, usage restarts the bill after charging again; `MeterReadingService` restart = latest of
   both `meteredSince`). Admin UI: tenant page "Charges" card. Tests: `ChargeExclusionTest`.
+- **Excuse a balance:** `GET|POST leases/{id}/balance-excusals` `{amount, reason}`, `DELETE leases/{id}/balance-excusals/{id}` (undo, row kept);
+  permission `balances.excuse` (Owner, Manager) + `Visibility` → `BalanceExcusalService` (at most what's owed; moved-out tenants too).
+  Not a payment: billed/collected don't change, no receipt. `LeaseLedgerService::refreshInvoiceStatus` keeps `invoices.amount_excused` (bills up to
+  the excusal's `invoice_id`; later ones already carry less arrears; excusing the whole balance settles them all). Tenants never see
+  it: `amount_excused` is admin-only, and messages ask for `Invoice::amountToPay()`. Admin UI: tenant page "Excuse balance…". Tests: `BalanceExcusalTest`.
 - **Team & roles:** `GET permissions`, `GET|POST|PUT|DELETE roles` (`RoleService`), `GET|POST team`, `PUT team/{user}`,
   `PATCH team/{user}/status`, `POST team/{user}/invitation`, `DELETE team/{user}` (`TeamService`). Invites create a user with
   status `invited` → `StaffInvited` → queued `SendStaffInvitation` → `AdminPasswordLinkMail` (`{ADMIN_URL}/set-password`,

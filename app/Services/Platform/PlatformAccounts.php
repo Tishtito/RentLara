@@ -74,6 +74,7 @@ class PlatformAccounts
 
         $billed = DB::table('invoices')->where('account_id', $a->id)->whereNull('deleted_at')->where('status', '!=', 'void')->sum('current_charges');
         $paid = DB::table('payments')->where('account_id', $a->id)->where('status', 'confirmed')->sum('amount');
+        $excused = DB::table('balance_excusals')->where('account_id', $a->id)->whereNull('undone_at')->sum('amount');
         $opening = DB::table('leases')->where('account_id', $a->id)->whereNull('deleted_at')->sum('opening_balance');
         $whatsapp = DB::table('whatsapp_connections')->where('account_id', $a->id)
             ->first(['status', 'display_phone_number', 'verified_name', 'verified_at', 'updated_at']);
@@ -98,8 +99,8 @@ class PlatformAccounts
                 'tenants' => DB::table('tenants')->where('account_id', $a->id)->whereNull('deleted_at')->count(),
                 'active_leases' => DB::table('leases')->where('account_id', $a->id)->whereNull('deleted_at')->where('status', '!=', 'ended')->count(),
             ],
-            /** Everything billed (incl. opening balances) minus everything paid, across all leases. */
-            'balance_outstanding' => Money::fromCents(Money::toCents($opening) + Money::toCents($billed) - Money::toCents($paid)),
+            /** Everything billed (incl. opening balances) minus everything paid or excused, across all leases. */
+            'balance_outstanding' => Money::fromCents(Money::toCents($opening) + Money::toCents($billed) - Money::toCents($paid) - Money::toCents($excused)),
             'team' => $team->map(fn ($u) => [
                 'id' => $u->id, 'name' => $u->name, 'email' => $u->email, 'phone' => $u->phone,
                 'status' => $u->status, 'last_login_at' => $u->last_login_at, 'is_owner' => in_array($u->id, $ownerIds, true),

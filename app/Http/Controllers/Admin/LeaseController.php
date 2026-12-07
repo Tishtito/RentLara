@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Events\Commands\BalanceExcusalSubmitted;
+use App\Events\Commands\BalanceExcusalUndoRequested;
 use App\Events\Commands\LeaseBillRequested;
 use App\Events\Commands\LeaseChargeExclusionSubmitted;
 use App\Events\Commands\LeaseChargeInclusionRequested;
@@ -12,6 +14,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\ChangeRentRequest;
 use App\Http\Requests\Admin\EndLeaseRequest;
 use App\Http\Requests\Admin\ExcludeChargeRequest;
+use App\Http\Requests\Admin\ExcuseBalanceRequest;
 use App\Http\Requests\Admin\MoveInRequest;
 use App\Models\Invoice;
 use App\Models\Lease;
@@ -167,5 +170,57 @@ class LeaseController extends Controller
         LeaseChargeInclusionRequested::dispatch($lease->id, $chargeCode, $request->user()->id);
 
         return response()->json(['message' => 'Tenant will be charged again.'], 202);
+    }
+
+    /**
+     * Excused balances.
+     *
+     * Every amount excused on the lease, newest first, with who did it and why. `undone_at` set = put back.
+     */
+    public function balanceExcusals(Lease $lease): JsonResponse
+    {
+        Gate::authorize('view', $lease);
+
+        $excusals = $lease->balanceExcusals()->with(['createdBy:id,name', 'undoneBy:id,name'])->latest('id')->get()->map(fn ($e) => [
+            'id' => $e->id,
+            'amount' => $e->amount,
+            'reason' => $e->reason,
+            'created_by' => $e->createdBy?->name,
+            'created_at' => $e->created_at,
+            'undone_by' => $e->undoneBy?->name,
+            'undone_at' => $e->undone_at,
+        ]);
+
+        return response()->json(['data' => $excusals]);
+    }
+
+    /**
+     * Excuse a balance.
+     *
+     * Writes off part or all of what the tenant owes, straight away (also after they moved out). It isn't a
+     * payment: billed and collected stay the same; the balance, arrears and overdue amounts drop. The tenant
+     * isn't messaged. 422 when they owe nothing or less than `amount`.
+     */
+    public function excuseBalance(ExcuseBalanceRequest $request, Lease $lease): JsonResponse
+    {
+        Gate::authorize('excuseBalance', $lease);
+
+        BalanceExcusalSubmitted::dispatch($lease->id, $request->amount(), (string) $request->input('reason'), $request->user()->id);
+
+        return response()->json(['message' => 'Balance excused.'], 202);
+    }
+
+    /**
+     * Undo an excused balance.
+     *
+     * Puts the amount back on the tenant's balance; bills it settled are open again. Kept in the history.
+     */
+    public function undoBalanceExcusal(Request $request, Lease $lease, int $excusal): JsonResponse
+    {
+        Gate::authorize('excuseBalance', $lease);
+
+        BalanceExcusalUndoRequested::dispatch($lease->id, $excusal, $request->user()->id);
+
+        return response()->json(['message' => 'The amount is owed again.'], 202);
     }
 }
