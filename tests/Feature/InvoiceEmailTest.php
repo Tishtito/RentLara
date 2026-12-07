@@ -14,6 +14,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
 use RuntimeException;
+use Symfony\Component\Mailer\Exception\TransportException;
 use Tests\Concerns\BillsKimsProperties;
 use Tests\TestCase;
 
@@ -107,7 +108,7 @@ class InvoiceEmailTest extends TestCase
         $delivery = $this->deliveries()->sole();
 
         $mailer = Mail::getFacadeRoot();
-        Mail::shouldReceive('to')->once()->andThrow(new RuntimeException('SMTP connection refused'));
+        Mail::shouldReceive('to')->once()->andThrow(new TransportException('SMTP connection refused'));
 
         try {
             $this->asKims(fn () => app(NotificationSender::class)->send($delivery));

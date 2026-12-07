@@ -8,6 +8,7 @@ use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\GoogleLoginController as AdminGoogleLoginController;
 use App\Http\Controllers\Admin\InvoiceController;
 use App\Http\Controllers\Admin\LeaseController;
+use App\Http\Controllers\Admin\MessageController;
 use App\Http\Controllers\Admin\MeterController;
 use App\Http\Controllers\Admin\MeterReadingController;
 use App\Http\Controllers\Admin\PasswordController;
@@ -134,6 +135,12 @@ Route::middleware(['auth:sanctum', 'actor:user', 'account'])->prefix('admin')->g
 
     Route::apiResource('payments', PaymentController::class)->only(['index', 'store']);
     Route::get('payments/{payment}/receipt', [PaymentController::class, 'receipt']);
+    Route::get('messages/failed', [MessageController::class, 'failed']);
+    Route::post('messages/failed/resend', [MessageController::class, 'resendAll']);
+    Route::get('messages/{message}', [MessageController::class, 'show'])->whereNumber('message');
+    Route::post('messages/{message}/resend', [MessageController::class, 'resend'])->whereNumber('message');
+    Route::post('messages/{message}/dismissal', [MessageController::class, 'dismiss'])->whereNumber('message');
+    Route::delete('messages/{message}/dismissal', [MessageController::class, 'restore'])->whereNumber('message');
     Route::apiResource('invoices', InvoiceController::class)->only(['index', 'show']);
     Route::get('invoices/{invoice}/pdf', [InvoiceController::class, 'pdf']);
     Route::post('invoices/{invoice}/resend', [InvoiceController::class, 'resend']);

@@ -20,6 +20,8 @@ class WhatsAppApiException extends RuntimeException
         string $message,
         public readonly ?int $metaCode = null,
         public readonly int $httpStatus = 0,
+        /** Meta's whole error object. */
+        public readonly array $error = [],
     ) {
         parent::__construct($message);
     }
@@ -31,9 +33,9 @@ class WhatsAppApiException extends RuntimeException
         $message = trim(($error['message'] ?? 'WhatsApp API error').($detail ? " ({$detail})" : ''));
         $code = isset($error['code']) ? (int) $error['code'] : null;
 
-        $exception = new self("WhatsApp error {$code}: {$message}", $code, $response->status());
+        $exception = new self("WhatsApp error {$code}: {$message}", $code, $response->status(), $error);
 
-        return $exception->retryable() ? $exception : new PermanentWhatsAppApiException($exception->getMessage(), $code, $response->status());
+        return $exception->retryable() ? $exception : new PermanentWhatsAppApiException($exception->getMessage(), $code, $response->status(), $error);
     }
 
     public function retryable(): bool

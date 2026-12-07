@@ -6,6 +6,8 @@ use App\Enums\NotificationChannel;
 use App\Models\Concerns\BelongsToAccount;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 
 /**
@@ -31,12 +33,24 @@ class NotificationDelivery extends Model
             'attempts' => 'integer',
             'sent_at' => 'datetime',
             'delivered_at' => 'datetime',
+            'dismissed_at' => 'datetime',
         ];
     }
 
     public function notifiable(): MorphTo
     {
         return $this->morphTo();
+    }
+
+    /** Every try, newest first. */
+    public function tries(): HasMany
+    {
+        return $this->hasMany(NotificationAttempt::class)->orderByDesc('id');
+    }
+
+    public function latestAttempt(): HasOne
+    {
+        return $this->hasOne(NotificationAttempt::class)->latestOfMany();
     }
 
     public function tenant(): BelongsTo
