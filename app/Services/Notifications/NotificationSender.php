@@ -46,7 +46,7 @@ class NotificationSender
                 default => throw new LogicException("Sending by {$delivery->channel->value} is not supported yet."),
             };
         } catch (Throwable $e) {
-            $this->deliveries->markFailed($delivery, $e->getMessage());
+            $this->deliveries->markFailed($delivery, DeliveryError::from($e));
 
             if ($e instanceof PermanentDeliveryFailure) {
                 NotificationFailed::dispatch($delivery);

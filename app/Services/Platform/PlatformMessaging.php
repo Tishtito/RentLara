@@ -21,7 +21,7 @@ class PlatformMessaging
     public function deliveries(array $filters, int $perPage = 30): LengthAwarePaginator
     {
         return $this->context->withoutScope(fn () => NotificationDelivery::query()
-            ->with(['tenant:id,first_name,last_name', 'account:id,name'])
+            ->with(['tenant:id,first_name,last_name', 'account:id,name', 'latestAttempt'])
             ->when($filters['account_id'] ?? null, fn ($q, $id) => $q->where('account_id', $id))
             ->when($filters['status'] ?? null, fn ($q, $s) => $q->where('status', $s))
             ->when($filters['channel'] ?? null, fn ($q, $c) => $q->where('channel', $c))

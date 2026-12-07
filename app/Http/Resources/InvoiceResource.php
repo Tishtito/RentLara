@@ -5,6 +5,7 @@ namespace App\Http\Resources;
 use App\Models\Invoice;
 use App\Models\User;
 use App\Services\Ledger\LeaseLedgerService;
+use App\Services\Notifications\DeliveryError;
 use App\Support\Money;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -72,7 +73,7 @@ class InvoiceResource extends JsonResource
                 'channel' => $d->channel,
                 'recipient' => $d->recipient,
                 'status' => $d->status,
-                'error' => $d->error,
+                'error' => $d->error === null ? null : DeliveryError::redact($d->error),
                 'sent_at' => $d->sent_at,
                 'delivered_at' => $d->delivered_at,
                 'created_at' => $d->created_at,

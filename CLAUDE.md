@@ -189,6 +189,12 @@ rent 20 Oct – 4 Nov (16 of 30 days) 8,000 = **23,000**.
   Not a payment: billed/collected don't change, no receipt. `LeaseLedgerService::refreshInvoiceStatus` keeps `invoices.amount_excused` (bills up to
   the excusal's `invoice_id`; later ones already carry less arrears; excusing the whole balance settles them all). Tenants never see
   it: `amount_excused` is admin-only, and messages ask for `Invoice::amountToPay()`. Admin UI: tenant page "Excuse balance…". Tests: `BalanceExcusalTest`.
+- **Failed messages (landlord):** `GET messages/failed`, `GET messages/{id}` (+ `tries`), `POST messages/{id}/resend`, `POST messages/failed/resend`,
+  `POST|DELETE messages/{id}/dismissal` (see = `invoices.view`, act = `invoices.manage`, + `Visibility`) → `FailedMessages`: failed, not dismissed,
+  no newer message for the same thing on that channel, bill not void. Resending reuses the row, goes to the tenant's CURRENT contact and the normal
+  `NotificationQueued` path. Every try is a `notification_attempts` row; `DeliveryError` turns the exception / webhook into source + code + message
+  and strips mail logins, servers and tokens (landlords see it). The dashboard's `failed_messages` is the same count. Admin UI: `/admin/messages`.
+  Tests: `FailedMessagesTest`.
 - **Team & roles:** `GET permissions`, `GET|POST|PUT|DELETE roles` (`RoleService`), `GET|POST team`, `PUT team/{user}`,
   `PATCH team/{user}/status`, `POST team/{user}/invitation`, `DELETE team/{user}` (`TeamService`). Invites create a user with
   status `invited` → `StaffInvited` → queued `SendStaffInvitation` → `AdminPasswordLinkMail` (`{ADMIN_URL}/set-password`,
