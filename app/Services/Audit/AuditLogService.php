@@ -30,6 +30,8 @@ class AuditLogService
     private const SUMMARIES = [
         'account_billing_settings.submitted' => 'Changed billing settings',
         'admin_password_reset.requested' => 'Asked for a password reset link',
+        'balance_excusal.submitted' => 'Excused a tenant\'s balance',
+        'balance_excusal_undo.requested' => 'Undid an excused balance',
         'billing_run.requested' => 'Ran billing',
         'charge_rate_change.submitted' => 'Changed a price',
         'landlord_registration.submitted' => 'Signed up a landlord account',

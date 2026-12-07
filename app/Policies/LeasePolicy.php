@@ -49,4 +49,10 @@ class LeasePolicy
     {
         return $user->can(Permission::RatesManage->value) && $this->visibility->canSeeProperty($user, $lease->unit?->property);
     }
+
+    /** Excuse what the tenant owes, or undo it. */
+    public function excuseBalance(User $user, Lease $lease): bool
+    {
+        return $user->can(Permission::BalancesExcuse->value) && $this->visibility->canSeeProperty($user, $lease->unit?->property);
+    }
 }

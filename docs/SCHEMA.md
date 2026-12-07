@@ -41,6 +41,7 @@ erDiagram
 | `tenants` | Tenant portal logins: email **or** national ID + password. Password is null until the invitation is accepted. |
 | `tenant_auth_tokens` | Hashed one-time links for invitations and password resets. |
 | `leases` | Tenant ↔ unit occupancy. **Rent per occupied house** lives here (`monthly_rent`), as does `next_billing_date`. |
+| `balance_excusals` | Part or all of a lease's balance written off, with a reason; `undone_at` set = put back. Not a payment: billed and collected don't change. Reduces bills up to `invoice_id` (`invoices.amount_excused`); later bills just carry less arrears. |
 | `lease_charge_exclusions` | A tenant (lease) excused from one charge for bills on billing days `starts_on` … `ends_on` (null = still excused); follows the lease, not the unit. Applied by `ChargeExclusionService::forLeaseBill()`: the first excused bill still has the past month's metered usage if read; after charging again, usage restarts on the following bill. |
 | `lease_rent_changes` | History of rent changes (`old_rent`, `new_rent`, `reason`, `changed_by`), written by `LeaseService::changeRent`. `leases.monthly_rent` is the current rent; old bills keep theirs (items snapshot it). |
 | `meters` / `meter_readings` | Electricity and water meters per unit and their readings each cycle. |
@@ -111,6 +112,7 @@ Balances run per lease, like a statement:
 
 ```
 lease balance = opening_balance + Σ invoices.current_charges (not void) − Σ payments.amount (confirmed)
+                − Σ balance_excusals.amount (not undone)
 ```
 
 The next invoice snapshots this as its arrears line. A payment carries the `invoice_id` of the bill

@@ -65,7 +65,7 @@ class WhatsAppBillSender
             $invoice->account->name,
             $invoice->unit->unit_number,
             $invoice->period_start->format('j M').' – '.$invoice->period_end->format('j M Y'),
-            Money::format($invoice->total_due, $invoice->account->currency),
+            Money::format($invoice->amountToPay(), $invoice->account->currency),
             $invoice->due_date->format('j M Y'),
             $invoice->invoice_number,
         ];

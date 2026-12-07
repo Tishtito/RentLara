@@ -17,7 +17,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * A tenant occupying a unit. Carries the rent for this occupancy and the billing cycle.
  *
  * Arrears are a running balance per lease (confirmed decision #3):
- *   balance = opening_balance + Σ invoice current_charges (not void) − Σ confirmed payments
+ *   balance = opening_balance + Σ invoice current_charges (not void) − Σ confirmed payments − Σ excused (not undone)
  * Positive = tenant owes; negative = credit. Computed by App\Services\Ledger\LeaseLedgerService.
  * Created and advanced through App\Services\Leases\LeaseService.
  */
@@ -72,6 +72,11 @@ class Lease extends Model
     public function chargeExclusions(): HasMany
     {
         return $this->hasMany(LeaseChargeExclusion::class);
+    }
+
+    public function balanceExcusals(): HasMany
+    {
+        return $this->hasMany(BalanceExcusal::class);
     }
 
     public function invoices(): HasMany

@@ -74,7 +74,7 @@ class DashboardService
         $overdue = Invoice::query()->where($inProperties)
             ->whereIn('status', [InvoiceStatus::Issued, InvoiceStatus::PartiallyPaid, InvoiceStatus::Overdue])
             ->whereDate('due_date', '<', $today->toDateString())
-            ->get(['id', 'total_due', 'amount_paid']);
+            ->get(['id', 'total_due', 'amount_paid', 'amount_excused']);
         $failed = NotificationDelivery::query()->where('status', 'failed')
             ->where('created_at', '>=', $from->startOfDay())
             ->whereHasMorph('notifiable', [Invoice::class], $inProperties)
@@ -122,7 +122,7 @@ class DashboardService
                 ],
                 'overdue_bills' => [
                     'count' => $overdue->count(),
-                    'amount' => Money::fromCents($overdue->sum(fn ($i) => max(0, Money::toCents($i->total_due) - Money::toCents($i->amount_paid)))),
+                    'amount' => Money::fromCents($overdue->sum(fn ($i) => max(0, Money::toCents($i->amountToPay()) - Money::toCents($i->amount_paid)))),
                 ],
                 'failed_messages' => $failed,
             ],

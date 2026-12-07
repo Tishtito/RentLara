@@ -23,6 +23,7 @@ class PlatformOverview
 
         $billedAll = DB::table('invoices')->whereNull('deleted_at')->where('status', '!=', 'void')->sum('current_charges');
         $paidAll = DB::table('payments')->where('status', 'confirmed')->sum('amount');
+        $excused = DB::table('balance_excusals')->whereNull('undone_at')->sum('amount');
         $opening = DB::table('leases')->whereNull('deleted_at')->sum('opening_balance');
 
         return [
@@ -45,7 +46,7 @@ class PlatformOverview
                 'billed' => Money::fromCents(Money::toCents((clone $bills)->sum('current_charges'))),
                 'collected' => Money::fromCents(Money::toCents(DB::table('payments')->where('status', 'confirmed')->where('paid_at', '>=', $monthStart)->sum('amount'))),
             ],
-            'balance_outstanding' => Money::fromCents(Money::toCents($opening) + Money::toCents($billedAll) - Money::toCents($paidAll)),
+            'balance_outstanding' => Money::fromCents(Money::toCents($opening) + Money::toCents($billedAll) - Money::toCents($paidAll) - Money::toCents($excused)),
             'attention' => [
                 'failed_deliveries_24h' => DB::table('notification_deliveries')->where('status', 'failed')->where('updated_at', '>=', $now->subDay())->count(),
                 'failed_deliveries' => DB::table('notification_deliveries')->where('status', 'failed')->count(),
