@@ -9,6 +9,7 @@ use App\Events\LandlordRegistered;
 use App\Models\Account;
 use App\Models\User;
 use App\Services\Authorization\PermissionCatalog;
+use App\Services\Subscriptions\SubscriptionService;
 use App\Support\AccountSlug;
 use App\Support\CurrentAccount;
 use Illuminate\Support\Facades\DB;
@@ -20,6 +21,7 @@ class AccountRegistrationService
     public function __construct(
         private CurrentAccount $context,
         private PermissionCatalog $catalog,
+        private SubscriptionService $subscriptions,
     ) {}
 
     /** @throws ValidationException the email is already used by another login */
@@ -49,6 +51,8 @@ class AccountRegistrationService
                 'password' => $data->password,
                 'status' => 'active',
             ]);
+
+            $this->subscriptions->startTrial($account);
 
             // The person who signs up owns the account (every permission, incl. roles and team).
             $this->context->actingAs($account, fn () => $user->assignRole($this->catalog->template(SystemRole::Owner)));

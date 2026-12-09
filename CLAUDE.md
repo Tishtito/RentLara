@@ -208,6 +208,19 @@ rent 20 Oct – 4 Nov (16 of 30 days) 8,000 = **23,000**.
   `GET|POST admins`, `PATCH admins/{id}/status`, `POST admins/{id}/invitation`, `DELETE admins/{id}` (`PlatformAdminService`:
   always one active admin, not yourself); `GET audit-log[/actions]`. Platform reads cross accounts with `DB::table` or
   `CurrentAccount::withoutScope()`. Super admins act inside an account with `X-Account-Id` on the admin API.
+- **Landlord subscriptions:** `account_subscriptions` (one per account: own price, `period_months`, dates, `grace_days`; NO row = not limited),
+  `subscription_changes` (history), `subscription_notices` (emails, unique `dedupe_key`). Platform-owned, so not account-scoped. Date rules only in
+  `Services/Subscriptions/SubscriptionState` (none/trial/active/grace/ended, landlord's time zone; `periodEnd` mirrored in core `subscriptions.ts`).
+  Ended = view only: `subscription` middleware (`EnsureSubscription`) on `api/admin` answers writes with 402 `subscription_ended` (not super admins,
+  not `auth/*`, not the tenant portal) and `BillingService::billableAccounts()` skips the account. New accounts get a 30-day trial (`config/subscription.php`).
+  Super admins: `PUT|DELETE platform/accounts/{id}/subscription`, `POST …/renewals` (`expected_ends_on` stops double renewals), `POST …/notices/{id}/resend`;
+  owners read `GET admin/subscription`. Emails: `SendSubscriptionNotices` daily 08:00 (14/7/1 days before, the day, ended, view only) and
+  `SubscriptionRenewed` → `SubscriptionNotices` → `SubscriptionMail`. Tests: `SubscriptionTest`, `SubscriptionNoticesTest`.
+- **Message usage & WhatsApp cost (super admins):** `GET platform/message-usage?month=YYYY-MM` (`Platform\MessageUsage`): emails and WhatsApp per landlord
+  (Nairobi months, `App\Support\UsageMonth`), counted from `sent_messages` (`Messaging\SentMessages`: one row per message that went out to a tenant, resends
+  too; written by `NotificationDeliveryService::markSent` and the invitation / reset email listeners; webhook sets status, `billable`, category).
+  Estimated USD = non-failed, billable WhatsApp × `whatsapp_prices` on the day (`GET|PUT platform/whatsapp-prices`); Meta's own figure = `whatsapp_costs`,
+  fetched daily 05:00 (`FetchWhatsAppCosts`, `pricing_analytics`; by hand `whatsapp:costs 2026-11`). Add it up with `UsdMicros`, never floats. Tests: `MessageUsageTest`.
 - **Activity log** (`audit_logs`, `AuditLogService`): a wildcard listener on `App\Events\Commands\*` (`RecordAuditEntry`,
   registered in `AppServiceProvider`) records every ACCEPTED intent (it runs after the event's own listener, so a 422 isn't
   logged) with actor, account, `via_platform`, subject and the payload with any `password|token|secret` key redacted;

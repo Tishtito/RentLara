@@ -165,6 +165,15 @@ Bills, receipts and invitations follow the same rules:
 - WhatsApp is skipped while the landlord's connection is missing or disconnected
   (`DELETE /api/admin/whatsapp`); email continues.
 
+## Usage and cost
+
+Super admins see messages and WhatsApp cost per landlord on **Messaging → Usage & cost**. Each landlord's Meta account pays.
+
+- **Estimated**: messages × the price list (editable there). Without the delivery webhook (step 5), every sent message is assumed
+  charged; with it, failed and free ones cost nothing.
+- **Reported by Meta**: fetched daily at 05:00 (`pricing_analytics`, uses the token's `whatsapp_business_management` permission), or
+  `php artisan whatsapp:costs 2026-11`. Approximate, and includes messages sent outside Rentflow from that number.
+
 ## Failures and retries
 
 | Meta says | What Rentflow does |

@@ -6,6 +6,7 @@ use App\Enums\NotificationChannel;
 use App\Events\NotificationDelivered;
 use App\Events\NotificationFailed;
 use App\Models\NotificationDelivery;
+use App\Services\Messaging\SentMessages;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -16,6 +17,8 @@ class NotificationDeliveryService
 {
     /** How far along a delivery is. A webhook status only applies if it moves the delivery forward. */
     private const RANK = ['queued' => 0, 'sent' => 1, 'failed' => 2, 'delivered' => 3];
+
+    public function __construct(private SentMessages $sentMessages) {}
 
     public function failed(): Builder
     {
@@ -40,6 +43,7 @@ class NotificationDeliveryService
         ])->save();
 
         $this->recordAttempt($delivery);
+        $this->sentMessages->recordDelivery($delivery);
     }
 
     public function markFailed(NotificationDelivery $delivery, DeliveryError $error): void
@@ -81,6 +85,8 @@ class NotificationDeliveryService
      */
     public function applyWhatsAppStatus(array $status): void
     {
+        $this->sentMessages->applyWhatsAppStatus($status);
+
         $delivery = NotificationDelivery::query()
             ->where('channel', NotificationChannel::WhatsApp)
             ->where('provider_message_id', $status['id'] ?? '')

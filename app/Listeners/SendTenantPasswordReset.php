@@ -4,6 +4,7 @@ namespace App\Listeners;
 
 use App\Events\TenantPasswordResetIssued;
 use App\Mail\TenantPasswordResetMail;
+use App\Services\Messaging\SentMessages;
 use App\Support\CurrentAccount;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Support\Facades\Mail;
@@ -11,7 +12,7 @@ use Illuminate\Support\Facades\Mail;
 /** Emails the password reset link (queued; needs a queue worker, see docs/SETUP.md). */
 class SendTenantPasswordReset implements ShouldQueue
 {
-    public function __construct(private CurrentAccount $context) {}
+    public function __construct(private CurrentAccount $context, private SentMessages $sentMessages) {}
 
     public function handle(TenantPasswordResetIssued $event): void
     {
@@ -28,6 +29,8 @@ class SendTenantPasswordReset implements ShouldQueue
 
             Mail::to($tenant->email, trim("{$tenant->first_name} {$tenant->last_name}"))
                 ->send(new TenantPasswordResetMail($tenant, $tenant->account, $link, $home, $event->token->expires_at));
+
+            $this->sentMessages->recordEmail($tenant->account_id, 'password_reset');
         });
     }
 }
