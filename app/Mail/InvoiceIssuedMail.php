@@ -35,7 +35,7 @@ class InvoiceIssuedMail extends Mailable
                 'Your bill %s from %s — %s due %s',
                 $this->invoice->invoice_number,
                 $account->name,
-                Money::format($this->invoice->total_due, $account->currency),
+                Money::format($this->invoice->amountToPay(), $account->currency),
                 $this->invoice->due_date->format('j M'),
             ),
         );

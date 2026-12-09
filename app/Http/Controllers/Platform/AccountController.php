@@ -31,9 +31,11 @@ class AccountController extends Controller
             'search' => ['nullable', 'string', 'max:100'],
             /** active, suspended or closed */
             'status' => ['nullable', 'in:active,suspended,closed'],
+            /** Where the Rentflow subscription stands: none, trial, active, ending_soon, grace or ended */
+            'subscription' => ['nullable', 'in:none,trial,active,ending_soon,grace,ended'],
         ]);
 
-        $page = $accounts->list($request->only('search', 'status'));
+        $page = $accounts->list($request->only('search', 'status', 'subscription'));
 
         return response()->json([
             'data' => $page->items(),

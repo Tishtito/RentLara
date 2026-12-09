@@ -41,6 +41,9 @@ erDiagram
 | `tenants` | Tenant portal logins: email **or** national ID + password. Password is null until the invitation is accepted. |
 | `tenant_auth_tokens` | Hashed one-time links for invitations and password resets. |
 | `leases` | Tenant ↔ unit occupancy. **Rent per occupied house** lives here (`monthly_rent`), as does `next_billing_date`. |
+| `notification_attempts` | One try at sending a message: where to, sent or failed, and the error as WhatsApp / the mail server gave it (code, HTTP status, details). `internal_error` is for super admins only. |
+| `balance_excusals` | Part or all of a lease's balance written off, with a reason; `undone_at` set = put back. Not a payment: billed and collected don't change. Reduces bills up to `invoice_id` (`invoices.amount_excused`); later bills just carry less arrears. |
+| `lease_charge_exclusions` | A tenant (lease) excused from one charge for bills on billing days `starts_on` … `ends_on` (null = still excused); follows the lease, not the unit. Applied by `ChargeExclusionService::forLeaseBill()`: the first excused bill still has the past month's metered usage if read; after charging again, usage restarts on the following bill. |
 | `lease_rent_changes` | History of rent changes (`old_rent`, `new_rent`, `reason`, `changed_by`), written by `LeaseService::changeRent`. `leases.monthly_rent` is the current rent; old bills keep theirs (items snapshot it). |
 | `meters` / `meter_readings` | Electricity and water meters per unit and their readings each cycle. |
 | `billing_runs` | Audit log of each billing-job execution per account. |
@@ -110,6 +113,7 @@ Balances run per lease, like a statement:
 
 ```
 lease balance = opening_balance + Σ invoices.current_charges (not void) − Σ payments.amount (confirmed)
+                − Σ balance_excusals.amount (not undone)
 ```
 
 The next invoice snapshots this as its arrears line. A payment carries the `invoice_id` of the bill
@@ -133,3 +137,23 @@ that was open when it arrived, which updates that invoice's `amount_paid` and st
 ## Not yet included (natural next tables)
 
 Expenses/maintenance requests, deposit refunds, M-Pesa C2B/STK callback logs, per-account SMS/WhatsApp credentials (currently in `accounts.settings`), and a general `audit_logs` table.
+
+## Landlord subscriptions
+
+What each landlord pays to use Rentflow. Owned by the platform (not account-scoped); an account with no `account_subscriptions` row isn't limited.
+
+| Table | Holds |
+|---|---|
+| `account_subscriptions` | One per account: `price` per `period_months`, `starts_on`, `ends_on` (last covered day), `grace_days`, `is_trial` |
+| `subscription_changes` | History: `trial`, `set`, `edited`, `renewed` (`price` = what was paid, `reference`), `removed` |
+| `subscription_notices` | Emails to the landlord: `type`, `status`, `sent_to`, unique `dedupe_key` so each goes out once |
+
+State is worked out from the dates, never stored: active through `ends_on`, full access for `grace_days` more, then view only.
+
+## Message usage
+
+| Table | Holds |
+|---|---|
+| `sent_messages` | One per message that went out to a tenant (resends too): `channel`, `type`, `status`, and from Meta's webhook `billable` + `price_category`. Counted per landlord and month |
+| `whatsapp_prices` | Meta's price per message in USD by `category`, from `effective_from`. Platform-owned |
+| `whatsapp_costs` | What Meta reports a landlord's number cost in a `month`, in their Meta `currency`; `error` = why the last fetch failed |

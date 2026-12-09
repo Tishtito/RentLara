@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\InvoiceStatus;
 use App\Enums\InvoiceType;
 use App\Models\Concerns\BelongsToAccount;
+use App\Support\Money;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -44,12 +45,19 @@ class Invoice extends Model
             'balance_brought_forward' => 'decimal:2',
             'total_due' => 'decimal:2',
             'amount_paid' => 'decimal:2',
+            'amount_excused' => 'decimal:2',
         ];
     }
 
     public function isVoid(): bool
     {
         return $this->status === InvoiceStatus::Void;
+    }
+
+    /** What to ask the tenant for: the total less anything excused. */
+    public function amountToPay(): string
+    {
+        return Money::fromCents(Money::toCents($this->total_due) - Money::toCents($this->amount_excused));
     }
 
     public function lease(): BelongsTo

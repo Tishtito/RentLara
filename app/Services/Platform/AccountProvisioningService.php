@@ -10,6 +10,7 @@ use App\Models\PersonalAccessToken;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Authorization\PermissionCatalog;
+use App\Services\Subscriptions\SubscriptionService;
 use App\Services\Team\TeamService;
 use App\Support\AccountSlug;
 use Illuminate\Support\Facades\DB;
@@ -26,6 +27,7 @@ class AccountProvisioningService
     public function __construct(
         private TeamService $team,
         private PermissionCatalog $catalog,
+        private SubscriptionService $subscriptions,
     ) {}
 
     /** @throws ValidationException the owner's email already has a login */
@@ -45,6 +47,10 @@ class AccountProvisioningService
                 'phone' => $data->phone ?? $data->ownerPhone,
                 'status' => 'active',
             ]);
+
+            $data->subscriptionPrice !== null && $data->subscriptionMonths !== null
+                ? $this->subscriptions->startPaid($account, $data->subscriptionPrice, $data->subscriptionMonths, $data->createdBy)
+                : $this->subscriptions->startTrial($account, $data->createdBy);
 
             // Same path as inviting staff: status "invited", Owner role, "set up your login" email after commit.
             $this->team->invite(new StaffData(

@@ -12,6 +12,7 @@ use App\Models\BillingRun;
 use App\Models\Invoice;
 use App\Models\Lease;
 use App\Services\Leases\LeaseService;
+use App\Services\Subscriptions\SubscriptionService;
 use App\Support\CurrentAccount;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
@@ -30,6 +31,7 @@ class BillingService
         private CurrentAccount $context,
         private LeaseService $leases,
         private InvoiceBuilder $builder,
+        private SubscriptionService $subscriptions,
     ) {}
 
     public function run(BillingRunData $data): BillingRun
@@ -103,10 +105,15 @@ class BillingService
     /** Active accounts the daily schedule should bill. */
     public function billableAccounts(?int $onlyAccountId = null): Collection
     {
+        $states = $this->subscriptions->states();
+
+        // Landlords whose subscription has ended are view only, so they aren't billed automatically.
         return Account::query()
             ->where('status', 'active')
             ->when($onlyAccountId, fn ($q) => $q->whereKey($onlyAccountId))
-            ->get();
+            ->get()
+            ->reject(fn (Account $account) => $states->get($account->id)?->hasEnded())
+            ->values();
     }
 
     public function listRuns(int $perPage = 20): LengthAwarePaginator

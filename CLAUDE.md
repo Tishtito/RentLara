@@ -36,7 +36,7 @@ Design notes: `docs/SCHEMA.md` (tables, ERD, billing logic) and `docs/SETUP.md` 
    `effective_to` may change). Change a price with `ChargeRateService::change()`. Unit-level rows override
    property-wide ones (`ChargeRateService::resolve()`).
 3. **Arrears are a running balance per lease:**
-   `opening_balance + Σ invoices.current_charges (not void) − Σ confirmed payments`
+   `opening_balance + Σ invoices.current_charges (not void) − Σ confirmed payments − Σ excused balances (not undone)`
    (`LeaseLedgerService::balance()`). Each new bill snapshots it into `invoices.balance_brought_forward`.
 4. **Authorization = Spatie roles/permissions per landlord account** (teams, key `account_id`; `CurrentAccount` is the
    team resolver). Permissions are the `App\Enums\Permission` catalogue (`php artisan permissions:sync`). Built-in role
@@ -178,6 +178,23 @@ rent 20 Oct – 4 Nov (16 of 30 days) 8,000 = **23,000**.
   missing / already billed. `bill_due` (`Lease::isBillDue`, today via `CurrentAccount::today()`) on tenant + unit leases. Switching a
   unit to fixed with no closing reading drops the last-usage line (`forBill()['final']`). Admin UI: tenant page + units list "Bill now".
   Tests: `BillLeaseNowTest`, `UnitUtilityBillingTest`.
+- **Excuse a tenant from a charge:** `lease_charge_exclusions` (per lease, `starts_on`/`ends_on` = billing days). `GET leases/{id}/charges`,
+  `POST leases/{id}/charge-exclusions` `{charge_code, reason}`, `DELETE leases/{id}/charge-exclusions/{code}` (`rates.manage` + `Visibility`)
+  → `ChargeExclusionService` (from the next bill; removing a spell that never reached a bill deletes it). Billing, readings screen and
+  reading restarts all go through `ChargeExclusionService::forLeaseBill()` (wraps `ChargeRateService::forBill`, same switch-over rules:
+  first excused bill keeps last usage if read, usage restarts the bill after charging again; `MeterReadingService` restart = latest of
+  both `meteredSince`). Admin UI: tenant page "Charges" card. Tests: `ChargeExclusionTest`.
+- **Excuse a balance:** `GET|POST leases/{id}/balance-excusals` `{amount, reason}`, `DELETE leases/{id}/balance-excusals/{id}` (undo, row kept);
+  permission `balances.excuse` (Owner, Manager) + `Visibility` → `BalanceExcusalService` (at most what's owed; moved-out tenants too).
+  Not a payment: billed/collected don't change, no receipt. `LeaseLedgerService::refreshInvoiceStatus` keeps `invoices.amount_excused` (bills up to
+  the excusal's `invoice_id`; later ones already carry less arrears; excusing the whole balance settles them all). Tenants never see
+  it: `amount_excused` is admin-only, and messages ask for `Invoice::amountToPay()`. Admin UI: tenant page "Excuse balance…". Tests: `BalanceExcusalTest`.
+- **Failed messages (landlord):** `GET messages/failed`, `GET messages/{id}` (+ `tries`), `POST messages/{id}/resend`, `POST messages/failed/resend`,
+  `POST|DELETE messages/{id}/dismissal` (see = `invoices.view`, act = `invoices.manage`, + `Visibility`) → `FailedMessages`: failed, not dismissed,
+  no newer message for the same thing on that channel, bill not void. Resending reuses the row, goes to the tenant's CURRENT contact and the normal
+  `NotificationQueued` path. Every try is a `notification_attempts` row; `DeliveryError` turns the exception / webhook into source + code + message
+  and strips mail logins, servers and tokens (landlords see it). The dashboard's `failed_messages` is the same count. Admin UI: `/admin/messages`.
+  Tests: `FailedMessagesTest`.
 - **Team & roles:** `GET permissions`, `GET|POST|PUT|DELETE roles` (`RoleService`), `GET|POST team`, `PUT team/{user}`,
   `PATCH team/{user}/status`, `POST team/{user}/invitation`, `DELETE team/{user}` (`TeamService`). Invites create a user with
   status `invited` → `StaffInvited` → queued `SendStaffInvitation` → `AdminPasswordLinkMail` (`{ADMIN_URL}/set-password`,
@@ -191,6 +208,19 @@ rent 20 Oct – 4 Nov (16 of 30 days) 8,000 = **23,000**.
   `GET|POST admins`, `PATCH admins/{id}/status`, `POST admins/{id}/invitation`, `DELETE admins/{id}` (`PlatformAdminService`:
   always one active admin, not yourself); `GET audit-log[/actions]`. Platform reads cross accounts with `DB::table` or
   `CurrentAccount::withoutScope()`. Super admins act inside an account with `X-Account-Id` on the admin API.
+- **Landlord subscriptions:** `account_subscriptions` (one per account: own price, `period_months`, dates, `grace_days`; NO row = not limited),
+  `subscription_changes` (history), `subscription_notices` (emails, unique `dedupe_key`). Platform-owned, so not account-scoped. Date rules only in
+  `Services/Subscriptions/SubscriptionState` (none/trial/active/grace/ended, landlord's time zone; `periodEnd` mirrored in core `subscriptions.ts`).
+  Ended = view only: `subscription` middleware (`EnsureSubscription`) on `api/admin` answers writes with 402 `subscription_ended` (not super admins,
+  not `auth/*`, not the tenant portal) and `BillingService::billableAccounts()` skips the account. New accounts get a 30-day trial (`config/subscription.php`).
+  Super admins: `PUT|DELETE platform/accounts/{id}/subscription`, `POST …/renewals` (`expected_ends_on` stops double renewals), `POST …/notices/{id}/resend`;
+  owners read `GET admin/subscription`. Emails: `SendSubscriptionNotices` daily 08:00 (14/7/1 days before, the day, ended, view only) and
+  `SubscriptionRenewed` → `SubscriptionNotices` → `SubscriptionMail`. Tests: `SubscriptionTest`, `SubscriptionNoticesTest`.
+- **Message usage & WhatsApp cost (super admins):** `GET platform/message-usage?month=YYYY-MM` (`Platform\MessageUsage`): emails and WhatsApp per landlord
+  (Nairobi months, `App\Support\UsageMonth`), counted from `sent_messages` (`Messaging\SentMessages`: one row per message that went out to a tenant, resends
+  too; written by `NotificationDeliveryService::markSent` and the invitation / reset email listeners; webhook sets status, `billable`, category).
+  Estimated USD = non-failed, billable WhatsApp × `whatsapp_prices` on the day (`GET|PUT platform/whatsapp-prices`); Meta's own figure = `whatsapp_costs`,
+  fetched daily 05:00 (`FetchWhatsAppCosts`, `pricing_analytics`; by hand `whatsapp:costs 2026-11`). Add it up with `UsdMicros`, never floats. Tests: `MessageUsageTest`.
 - **Activity log** (`audit_logs`, `AuditLogService`): a wildcard listener on `App\Events\Commands\*` (`RecordAuditEntry`,
   registered in `AppServiceProvider`) records every ACCEPTED intent (it runs after the event's own listener, so a 422 isn't
   logged) with actor, account, `via_platform`, subject and the payload with any `password|token|secret` key redacted;

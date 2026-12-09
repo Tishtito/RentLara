@@ -12,5 +12,9 @@ final readonly class CreateAccountData
         public string $ownerName,
         public string $ownerEmail,
         public ?string $ownerPhone,
+        // Both set: the account pays from today. Otherwise it starts on a free trial.
+        public ?string $subscriptionPrice = null,
+        public ?int $subscriptionMonths = null,
+        public ?int $createdBy = null,
     ) {}
 }

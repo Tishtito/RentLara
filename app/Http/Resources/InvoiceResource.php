@@ -3,7 +3,9 @@
 namespace App\Http\Resources;
 
 use App\Models\Invoice;
+use App\Models\User;
 use App\Services\Ledger\LeaseLedgerService;
+use App\Services\Notifications\DeliveryError;
 use App\Support\Money;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -29,11 +31,13 @@ class InvoiceResource extends JsonResource
             'balance_brought_forward' => $this->balance_brought_forward,
             'total_due' => $this->total_due,
             'amount_paid' => $this->amount_paid,
+            /** Admin only: how much of this bill was excused (tenants just see less to pay). */
+            'amount_excused' => $this->when($request->user() instanceof User, fn () => $this->amount_excused ?? '0.00'),
             /** What's still owed on this bill (0 when void). */
             'balance_remaining' => match (true) {
                 $this->isVoid() => '0.00',
-                // Lists: total − paid (same answer, no ledger query per row).
-                $request->route()?->getActionMethod() === 'index' => Money::fromCents(max(0, Money::toCents($this->total_due) - Money::toCents($this->amount_paid))),
+                // Lists: total − paid − excused (same answer, no ledger query per row).
+                $request->route()?->getActionMethod() === 'index' => Money::fromCents(max(0, Money::toCents($this->amountToPay()) - Money::toCents($this->amount_paid))),
                 default => app(LeaseLedgerService::class)->balanceRemaining($this->resource),
             },
             'status' => $this->status,
@@ -69,7 +73,7 @@ class InvoiceResource extends JsonResource
                 'channel' => $d->channel,
                 'recipient' => $d->recipient,
                 'status' => $d->status,
-                'error' => $d->error,
+                'error' => $d->error === null ? null : DeliveryError::redact($d->error),
                 'sent_at' => $d->sent_at,
                 'delivered_at' => $d->delivered_at,
                 'created_at' => $d->created_at,

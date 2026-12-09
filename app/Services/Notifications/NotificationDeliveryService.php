@@ -6,6 +6,7 @@ use App\Enums\NotificationChannel;
 use App\Events\NotificationDelivered;
 use App\Events\NotificationFailed;
 use App\Models\NotificationDelivery;
+use App\Services\Messaging\SentMessages;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -16,6 +17,8 @@ class NotificationDeliveryService
 {
     /** How far along a delivery is. A webhook status only applies if it moves the delivery forward. */
     private const RANK = ['queued' => 0, 'sent' => 1, 'failed' => 2, 'delivered' => 3];
+
+    public function __construct(private SentMessages $sentMessages) {}
 
     public function failed(): Builder
     {
@@ -38,15 +41,36 @@ class NotificationDeliveryService
             'sent_at' => now(),
             'error' => null,
         ])->save();
+
+        $this->recordAttempt($delivery);
+        $this->sentMessages->recordDelivery($delivery);
     }
 
-    public function markFailed(NotificationDelivery $delivery, string $error): void
+    public function markFailed(NotificationDelivery $delivery, DeliveryError $error): void
     {
         $delivery->forceFill([
             'status' => 'failed',
             'attempts' => $delivery->attempts + 1,
-            'error' => $error,
+            'error' => $error->message,
         ])->save();
+
+        $this->recordAttempt($delivery, $error);
+    }
+
+    /** Keep each try (notification_attempts); the delivery itself only has the latest error. */
+    private function recordAttempt(NotificationDelivery $delivery, ?DeliveryError $error = null): void
+    {
+        $delivery->tries()->create([
+            'account_id' => $delivery->account_id,
+            'recipient' => $delivery->recipient,
+            'status' => $error ? 'failed' : 'sent',
+            'source' => $error?->source,
+            'error_code' => $error?->code,
+            'http_status' => $error?->httpStatus,
+            'message' => $error?->message,
+            'details' => $error?->details ?: null,
+            'internal_error' => $error?->internal,
+        ]);
     }
 
     public function markDelivered(NotificationDelivery $delivery): void
@@ -61,6 +85,8 @@ class NotificationDeliveryService
      */
     public function applyWhatsAppStatus(array $status): void
     {
+        $this->sentMessages->applyWhatsAppStatus($status);
+
         $delivery = NotificationDelivery::query()
             ->where('channel', NotificationChannel::WhatsApp)
             ->where('provider_message_id', $status['id'] ?? '')
@@ -85,9 +111,9 @@ class NotificationDeliveryService
             $this->markDelivered($delivery);
             NotificationDelivered::dispatch($delivery);
         } elseif ($new === 'failed') {
-            $error = $status['errors'][0] ?? [];
-            $detail = $error['error_data']['details'] ?? $error['message'] ?? $error['title'] ?? 'Delivery failed';
-            $delivery->forceFill(['status' => 'failed', 'error' => 'WhatsApp error '.($error['code'] ?? '?').": {$detail}"])->save();
+            $error = DeliveryError::fromWebhook($status['errors'][0] ?? []);
+            $delivery->forceFill(['status' => 'failed', 'error' => $error->message])->save();
+            $this->recordAttempt($delivery, $error);
             NotificationFailed::dispatch($delivery);
         } else {
             $delivery->forceFill(['status' => 'sent'])->save();

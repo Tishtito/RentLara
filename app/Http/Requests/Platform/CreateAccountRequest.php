@@ -37,6 +37,10 @@ class CreateAccountRequest extends FormRequest
              */
             'owner_email' => ['required', 'email', 'max:255'],
             'owner_phone' => ['nullable', 'string', 'max:20', $phone],
+            /** Subscription price in KES, paid from today. Leave out (with the months) for a free trial. */
+            'subscription_price' => ['nullable', 'required_with:subscription_months', 'decimal:0,2', 'min:0', 'max:9999999999'],
+            /** How many months that covers. */
+            'subscription_months' => ['nullable', 'required_with:subscription_price', 'integer', 'between:1,36'],
         ];
     }
 
@@ -49,6 +53,9 @@ class CreateAccountRequest extends FormRequest
             ownerName: (string) $this->input('owner_name'),
             ownerEmail: (string) $this->input('owner_email'),
             ownerPhone: $this->filled('owner_phone') ? Phone::toE164((string) $this->input('owner_phone')) : null,
+            subscriptionPrice: $this->filled('subscription_price') ? (string) $this->input('subscription_price') : null,
+            subscriptionMonths: $this->filled('subscription_months') ? $this->integer('subscription_months') : null,
+            createdBy: $this->user()->id,
         );
     }
 }

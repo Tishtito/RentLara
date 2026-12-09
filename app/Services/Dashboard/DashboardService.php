@@ -16,6 +16,7 @@ use App\Models\User;
 use App\Services\Billing\BillingCalendar;
 use App\Services\Ledger\LeaseLedgerService;
 use App\Services\Meters\ReadingTasks;
+use App\Services\Notifications\FailedMessages;
 use App\Services\Properties\Visibility;
 use App\Support\Money;
 use Carbon\CarbonImmutable;
@@ -31,6 +32,7 @@ class DashboardService
         private Visibility $visibility,
         private LeaseLedgerService $ledger,
         private ReadingTasks $readingTasks,
+        private FailedMessages $failedMessages,
     ) {}
 
     /** @return array<string, mixed> */
@@ -74,11 +76,8 @@ class DashboardService
         $overdue = Invoice::query()->where($inProperties)
             ->whereIn('status', [InvoiceStatus::Issued, InvoiceStatus::PartiallyPaid, InvoiceStatus::Overdue])
             ->whereDate('due_date', '<', $today->toDateString())
-            ->get(['id', 'total_due', 'amount_paid']);
-        $failed = NotificationDelivery::query()->where('status', 'failed')
-            ->where('created_at', '>=', $from->startOfDay())
-            ->whereHasMorph('notifiable', [Invoice::class], $inProperties)
-            ->count();
+            ->get(['id', 'total_due', 'amount_paid', 'amount_excused']);
+        $failed = $user->can('viewAny', NotificationDelivery::class) ? $this->failedMessages->count($user) : 0;
 
         // Bills due in the next 7 days.
         $upcoming = $leases->filter(fn (Lease $l) => $l->next_billing_date->lte($today->addDays(7)))
@@ -122,7 +121,7 @@ class DashboardService
                 ],
                 'overdue_bills' => [
                     'count' => $overdue->count(),
-                    'amount' => Money::fromCents($overdue->sum(fn ($i) => max(0, Money::toCents($i->total_due) - Money::toCents($i->amount_paid)))),
+                    'amount' => Money::fromCents($overdue->sum(fn ($i) => max(0, Money::toCents($i->amountToPay()) - Money::toCents($i->amount_paid)))),
                 ],
                 'failed_messages' => $failed,
             ],

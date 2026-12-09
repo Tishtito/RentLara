@@ -8,6 +8,7 @@ use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\GoogleLoginController as AdminGoogleLoginController;
 use App\Http\Controllers\Admin\InvoiceController;
 use App\Http\Controllers\Admin\LeaseController;
+use App\Http\Controllers\Admin\MessageController;
 use App\Http\Controllers\Admin\MeterController;
 use App\Http\Controllers\Admin\MeterReadingController;
 use App\Http\Controllers\Admin\PasswordController;
@@ -17,6 +18,7 @@ use App\Http\Controllers\Admin\RegistrationController;
 use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\SessionController as AdminSessionController;
 use App\Http\Controllers\Admin\SetupController;
+use App\Http\Controllers\Admin\SubscriptionController as AdminSubscriptionController;
 use App\Http\Controllers\Admin\TeamController;
 use App\Http\Controllers\Admin\TenantController;
 use App\Http\Controllers\Admin\UnitController;
@@ -26,8 +28,10 @@ use App\Http\Controllers\Platform\AdminController as PlatformAdminController;
 use App\Http\Controllers\Platform\AuditLogController;
 use App\Http\Controllers\Platform\BillingRunController as PlatformBillingRunController;
 use App\Http\Controllers\Platform\DeliveryController as PlatformDeliveryController;
+use App\Http\Controllers\Platform\MessageUsageController;
 use App\Http\Controllers\Platform\OverviewController as PlatformOverviewController;
 use App\Http\Controllers\Platform\RoleTemplateController;
+use App\Http\Controllers\Platform\SubscriptionController as PlatformSubscriptionController;
 use App\Http\Controllers\Portal\GoogleLoginController as PortalGoogleLoginController;
 use App\Http\Controllers\Portal\HomeController as PortalHomeController;
 use App\Http\Controllers\Portal\InvitationController;
@@ -78,7 +82,7 @@ Route::post('portal/auth/token', [PortalTokenController::class, 'store'])->middl
 Route::delete('portal/auth/token', [PortalTokenController::class, 'destroy'])->middleware(['auth:sanctum', 'actor:tenant']);
 
 // Admin portal: super admins, landlords and caretakers (users table).
-Route::middleware(['auth:sanctum', 'actor:user', 'account'])->prefix('admin')->group(function () {
+Route::middleware(['auth:sanctum', 'actor:user', 'account', 'subscription'])->prefix('admin')->group(function () {
     Route::get('/user', [AuthTokenController::class, 'show']);
     Route::put('auth/password', [PasswordController::class, 'change'])->middleware('throttle:6,1');
 
@@ -120,6 +124,12 @@ Route::middleware(['auth:sanctum', 'actor:user', 'account'])->prefix('admin')->g
     Route::post('leases/{lease}/end', [LeaseController::class, 'end']);
     Route::put('leases/{lease}/rent', [LeaseController::class, 'changeRent']);
     Route::post('leases/{lease}/bill', [LeaseController::class, 'bill']);
+    Route::get('leases/{lease}/charges', [LeaseController::class, 'charges']);
+    Route::post('leases/{lease}/charge-exclusions', [LeaseController::class, 'excludeCharge']);
+    Route::delete('leases/{lease}/charge-exclusions/{chargeCode}', [LeaseController::class, 'includeCharge']);
+    Route::get('leases/{lease}/balance-excusals', [LeaseController::class, 'balanceExcusals']);
+    Route::post('leases/{lease}/balance-excusals', [LeaseController::class, 'excuseBalance']);
+    Route::delete('leases/{lease}/balance-excusals/{excusal}', [LeaseController::class, 'undoBalanceExcusal'])->whereNumber('excusal');
     Route::get('leases/{lease}/rent-changes', [LeaseController::class, 'rentChanges']);
     Route::apiResource('tenants', TenantController::class)->only(['index', 'show', 'update']);
     Route::post('tenants/{tenant}/invitation', [TenantController::class, 'invite']);
@@ -128,12 +138,20 @@ Route::middleware(['auth:sanctum', 'actor:user', 'account'])->prefix('admin')->g
 
     Route::apiResource('payments', PaymentController::class)->only(['index', 'store']);
     Route::get('payments/{payment}/receipt', [PaymentController::class, 'receipt']);
+    Route::get('messages/failed', [MessageController::class, 'failed']);
+    Route::post('messages/failed/resend', [MessageController::class, 'resendAll']);
+    Route::get('messages/{message}', [MessageController::class, 'show'])->whereNumber('message');
+    Route::post('messages/{message}/resend', [MessageController::class, 'resend'])->whereNumber('message');
+    Route::post('messages/{message}/dismissal', [MessageController::class, 'dismiss'])->whereNumber('message');
+    Route::delete('messages/{message}/dismissal', [MessageController::class, 'restore'])->whereNumber('message');
     Route::apiResource('invoices', InvoiceController::class)->only(['index', 'show']);
     Route::get('invoices/{invoice}/pdf', [InvoiceController::class, 'pdf']);
     Route::post('invoices/{invoice}/resend', [InvoiceController::class, 'resend']);
     Route::post('invoices/{invoice}/void', [InvoiceController::class, 'void']);
     Route::post('invoices/{invoice}/rebill', [InvoiceController::class, 'rebill']);
     Route::apiResource('billing-runs', BillingRunController::class)->only(['index', 'store']);
+
+    Route::get('subscription', [AdminSubscriptionController::class, 'show']);
 
     Route::get('whatsapp', [WhatsAppConnectionController::class, 'show']);
     Route::put('whatsapp', [WhatsAppConnectionController::class, 'update']);
@@ -150,6 +168,10 @@ Route::middleware(['auth:sanctum', 'actor:user', 'super'])->prefix('platform')->
     Route::put('accounts/{account}', [PlatformAccountController::class, 'update'])->whereNumber('account');
     Route::patch('accounts/{account}/status', [PlatformAccountController::class, 'status'])->whereNumber('account');
     Route::post('accounts/{account}/billing-runs', [PlatformAccountController::class, 'bill'])->whereNumber('account');
+    Route::put('accounts/{account}/subscription', [PlatformSubscriptionController::class, 'update'])->whereNumber('account');
+    Route::delete('accounts/{account}/subscription', [PlatformSubscriptionController::class, 'destroy'])->whereNumber('account');
+    Route::post('accounts/{account}/subscription/renewals', [PlatformSubscriptionController::class, 'renew'])->whereNumber('account');
+    Route::post('accounts/{account}/subscription/notices/{notice}/resend', [PlatformSubscriptionController::class, 'resendNotice'])->whereNumber(['account', 'notice']);
 
     Route::get('billing-runs', [PlatformBillingRunController::class, 'index']);
     Route::get('billing-runs/{run}', [PlatformBillingRunController::class, 'show'])->whereNumber('run');
@@ -159,6 +181,10 @@ Route::middleware(['auth:sanctum', 'actor:user', 'super'])->prefix('platform')->
     Route::post('deliveries/retry-failed', [PlatformDeliveryController::class, 'retryFailed']);
     Route::post('deliveries/{delivery}/retry', [PlatformDeliveryController::class, 'retry'])->whereNumber('delivery');
     Route::get('whatsapp-connections', [PlatformDeliveryController::class, 'whatsapp']);
+
+    Route::get('message-usage', [MessageUsageController::class, 'index']);
+    Route::get('whatsapp-prices', [MessageUsageController::class, 'prices']);
+    Route::put('whatsapp-prices', [MessageUsageController::class, 'updatePrice']);
 
     Route::get('role-templates', [RoleTemplateController::class, 'index']);
     Route::put('role-templates/{role}', [RoleTemplateController::class, 'update'])->whereNumber('role');

@@ -22,7 +22,8 @@ class PlatformDeliveryResource extends JsonResource
             'status' => $this->status,
             'provider' => $this->provider,
             'attempts' => $this->attempts,
-            'error' => $this->error,
+            /** Unexpected Rentflow errors in full (landlords get a general message). */
+            'error' => $this->error !== null && $this->relationLoaded('latestAttempt') ? ($this->latestAttempt?->internal_error ?? $this->error) : $this->error,
             'sent_at' => $this->sent_at,
             'delivered_at' => $this->delivered_at,
             'created_at' => $this->created_at,
