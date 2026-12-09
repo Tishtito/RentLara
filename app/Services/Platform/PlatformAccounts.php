@@ -2,10 +2,18 @@
 
 namespace App\Services\Platform;
 
+use App\Enums\LeaseStatus;
 use App\Enums\SystemRole;
 use App\Models\Account;
+use App\Models\SubscriptionChange;
+use App\Models\SubscriptionNotice;
 use App\Services\Audit\AuditLogService;
+use App\Services\Subscriptions\SubscriptionNotices;
+use App\Services\Subscriptions\SubscriptionService;
+use App\Services\Subscriptions\SubscriptionState;
+use App\Support\CurrentAccount;
 use App\Support\Money;
+use Carbon\CarbonImmutable;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -13,17 +21,27 @@ use Illuminate\Support\Facades\DB;
 /** Platform (super admin) view of landlord accounts. Reads across every account (plain table queries, no scope). */
 class PlatformAccounts
 {
-    public function __construct(private AuditLogService $audit) {}
+    public function __construct(
+        private AuditLogService $audit,
+        private SubscriptionService $subscriptions,
+        private SubscriptionNotices $notices,
+        private CurrentAccount $context,
+    ) {}
 
     /**
-     * @param  array{search?: string|null, status?: string|null}  $filters
+     * @param  array{search?: string|null, status?: string|null, subscription?: string|null}  $filters
      */
     public function list(array $filters = [], int $perPage = 25): LengthAwarePaginator
     {
         $search = trim((string) ($filters['search'] ?? ''));
         $owners = $this->owners();
+        $states = $this->subscriptions->states();
+        $none = SubscriptionState::of(null, CarbonImmutable::now());
 
         $page = Account::query()
+            ->when($filters['subscription'] ?? null, fn ($q, $s) => $s === 'none'
+                ? $q->whereNotIn('id', $states->keys())
+                : $q->whereIn('id', $states->filter(fn (SubscriptionState $state) => $s === 'ending_soon' ? $state->isEndingSoon() : $state->state === $s)->keys()))
             ->when($filters['status'] ?? null, fn ($q, $s) => $q->where('status', $s))
             ->when($search !== '', function ($q) use ($search) {
                 $ownerAccounts = $this->ownerQuery()->where(fn ($w) => $w->where('users.name', 'like', "%{$search}%")
@@ -56,6 +74,7 @@ class PlatformAccounts
             'units_count' => (int) ($units[$a->id] ?? 0),
             'team_count' => (int) ($team[$a->id] ?? 0),
             'last_billing_run' => $lastRuns[$a->id] ?? null,
+            'subscription' => ($states->get($a->id) ?? $none)->toArray(),
             'whatsapp_status' => $whatsapp[$a->id] ?? null,
             'created_at' => $a->created_at,
         ]));
@@ -110,8 +129,40 @@ class PlatformAccounts
             'deliveries_7d' => DB::table('notification_deliveries')->where('account_id', $a->id)->where('created_at', '>=', $since)
                 ->groupBy('channel', 'status')->selectRaw('channel, status, COUNT(*) as n')->get()
                 ->map(fn ($r) => ['channel' => $r->channel, 'status' => $r->status, 'count' => (int) $r->n])->values(),
+            'subscription' => $this->subscription($a->id),
             'whatsapp' => $whatsapp ? (array) $whatsapp : null,
             'activity' => $this->audit->latest($a->id, 20),
+        ];
+    }
+
+    /** The account's subscription with its next renewal (pre-filled), history and emails. */
+    private function subscription(int $accountId): array
+    {
+        $s = $this->subscriptions->for($accountId);
+        $state = $this->subscriptions->state($accountId);
+
+        return [
+            ...$state->toArray(),
+            'price' => $s?->price,
+            'period_months' => $s?->period_months,
+            'starts_on' => $s?->starts_on->toDateString(),
+            'grace_days' => $s?->grace_days,
+            'is_trial' => (bool) $s?->is_trial,
+            'next_period' => $s ? $this->subscriptions->nextPeriod($s) : null,
+            /** Leases whose bills were held back while view only; the daily run bills them after a renewal. */
+            'leases_behind' => $state->hasEnded()
+                ? DB::table('leases')->where('account_id', $accountId)->whereNull('deleted_at')->whereIn('status', LeaseStatus::billable())
+                    ->whereDate('next_billing_date', '<=', $this->context->today($accountId)->toDateString())->count()
+                : 0,
+            'history' => $this->subscriptions->history($accountId)->map(fn (SubscriptionChange $c) => [
+                'id' => $c->id, 'type' => $c->type, 'price' => $c->price,
+                'starts_on' => $c->starts_on?->toDateString(), 'ends_on' => $c->ends_on?->toDateString(),
+                'reference' => $c->reference, 'note' => $c->note, 'by' => $c->createdBy?->name, 'created_at' => $c->created_at,
+            ])->values(),
+            'notices' => $this->notices->latest($accountId)->map(fn (SubscriptionNotice $n) => [
+                'id' => $n->id, 'type' => $n->type, 'ends_on' => $n->ends_on->toDateString(), 'status' => $n->status,
+                'sent_to' => $n->sent_to ?? [], 'error' => $n->error, 'sent_at' => $n->sent_at, 'created_at' => $n->created_at,
+            ])->values(),
         ];
     }
 

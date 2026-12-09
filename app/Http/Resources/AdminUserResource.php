@@ -4,6 +4,7 @@ namespace App\Http\Resources;
 
 use App\Enums\Permission;
 use App\Enums\SystemRole;
+use App\Services\Subscriptions\SubscriptionService;
 use App\Support\CurrentAccount;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -27,6 +28,8 @@ class AdminUserResource extends JsonResource
             'roles' => $roles,
             /** Permission names (App\Enums\Permission); super admins get ["*"]. The UI hides what's not allowed. */
             'permissions' => $permissions,
+            /** The account's Rentflow subscription (App\Services\Subscriptions\SubscriptionState); `null` for super admins. */
+            'subscription' => $this->account_id ? app(SubscriptionService::class)->state((int) $this->account_id)->toArray() : null,
             'is_owner' => in_array(SystemRole::Owner->value, $roles, true),
         ];
     }

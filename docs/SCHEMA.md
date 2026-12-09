@@ -137,3 +137,23 @@ that was open when it arrived, which updates that invoice's `amount_paid` and st
 ## Not yet included (natural next tables)
 
 Expenses/maintenance requests, deposit refunds, M-Pesa C2B/STK callback logs, per-account SMS/WhatsApp credentials (currently in `accounts.settings`), and a general `audit_logs` table.
+
+## Landlord subscriptions
+
+What each landlord pays to use Rentflow. Owned by the platform (not account-scoped); an account with no `account_subscriptions` row isn't limited.
+
+| Table | Holds |
+|---|---|
+| `account_subscriptions` | One per account: `price` per `period_months`, `starts_on`, `ends_on` (last covered day), `grace_days`, `is_trial` |
+| `subscription_changes` | History: `trial`, `set`, `edited`, `renewed` (`price` = what was paid, `reference`), `removed` |
+| `subscription_notices` | Emails to the landlord: `type`, `status`, `sent_to`, unique `dedupe_key` so each goes out once |
+
+State is worked out from the dates, never stored: active through `ends_on`, full access for `grace_days` more, then view only.
+
+## Message usage
+
+| Table | Holds |
+|---|---|
+| `sent_messages` | One per message that went out to a tenant (resends too): `channel`, `type`, `status`, and from Meta's webhook `billable` + `price_category`. Counted per landlord and month |
+| `whatsapp_prices` | Meta's price per message in USD by `category`, from `effective_from`. Platform-owned |
+| `whatsapp_costs` | What Meta reports a landlord's number cost in a `month`, in their Meta `currency`; `error` = why the last fetch failed |

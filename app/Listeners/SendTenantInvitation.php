@@ -4,6 +4,7 @@ namespace App\Listeners;
 
 use App\Events\TenantInvitationIssued;
 use App\Mail\TenantInvitationMail;
+use App\Services\Messaging\SentMessages;
 use App\Support\CurrentAccount;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Support\Facades\Mail;
@@ -11,7 +12,7 @@ use Illuminate\Support\Facades\Mail;
 /** Emails the invitation link (queued; needs a queue worker, see docs/SETUP.md). */
 class SendTenantInvitation implements ShouldQueue
 {
-    public function __construct(private CurrentAccount $context) {}
+    public function __construct(private CurrentAccount $context, private SentMessages $sentMessages) {}
 
     public function handle(TenantInvitationIssued $event): void
     {
@@ -28,6 +29,8 @@ class SendTenantInvitation implements ShouldQueue
 
             Mail::to($tenant->email, trim("{$tenant->first_name} {$tenant->last_name}"))
                 ->send(new TenantInvitationMail($tenant, $tenant->account, $link, $home));
+
+            $this->sentMessages->recordEmail($tenant->account_id, 'tenant_invitation');
         });
     }
 }

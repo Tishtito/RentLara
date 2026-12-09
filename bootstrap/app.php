@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\EnsureActor;
+use App\Http\Middleware\EnsureSubscription;
 use App\Http\Middleware\EnsureSuperAdmin;
 use App\Http\Middleware\SetCurrentAccount;
 use Illuminate\Foundation\Application;
@@ -18,7 +19,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->statefulApi();
-        $middleware->alias(['account' => SetCurrentAccount::class, 'actor' => EnsureActor::class, 'super' => EnsureSuperAdmin::class]);
+        $middleware->alias(['account' => SetCurrentAccount::class, 'actor' => EnsureActor::class, 'super' => EnsureSuperAdmin::class, 'subscription' => EnsureSubscription::class]);
 
         // Route model binding queries account-scoped models, so the account must be set first.
         $middleware->prependToPriorityList(SubstituteBindings::class, SetCurrentAccount::class);

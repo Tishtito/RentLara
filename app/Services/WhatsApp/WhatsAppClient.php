@@ -3,6 +3,8 @@
 namespace App\Services\WhatsApp;
 
 use App\Models\WhatsAppConnection;
+use App\Support\UsdMicros;
+use DateTimeInterface;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
@@ -67,6 +69,34 @@ class WhatsAppClient
         $this->throwIfFailed($response);
 
         return (string) $response->json('messages.0.id');
+    }
+
+    /**
+     * What Meta charged for this number's messages (approximate, their words). Needs the token's
+     * whatsapp_business_management permission.
+     *
+     * @return array{cost: int|null, currency: string|null} cost in millionths; null when Meta counts messages but gives no cost
+     */
+    public function cost(WhatsAppConnection $connection, DateTimeInterface $from, DateTimeInterface $to): array
+    {
+        // Costs are for the whole Meta account unless limited to this number.
+        $number = preg_replace('/\D+/', '', $connection->display_phone_number ?: (string) $this->phoneNumber($connection)['display_phone_number']);
+
+        $response = $this->request($connection)->get($this->url($connection->business_account_id), [
+            'fields' => "currency,pricing_analytics.start({$from->getTimestamp()}).end({$to->getTimestamp()}).granularity(DAILY)"
+                .".phone_numbers([\"{$number}\"]).metric_types([\"COST\",\"VOLUME\"])",
+        ]);
+
+        $this->throwIfFailed($response);
+
+        $points = collect($response->json('pricing_analytics.data') ?? [])->flatMap(fn ($d) => $d['data_points'] ?? []);
+        $currency = $response->json('currency');
+        $costs = $points->whereNotNull('cost');
+
+        return [
+            'cost' => $currency === null || ($costs->isEmpty() && $points->sum('volume') > 0) ? null : $costs->sum(fn ($p) => UsdMicros::from($p['cost'])),
+            'currency' => $currency,
+        ];
     }
 
     private function request(WhatsAppConnection $connection): PendingRequest
