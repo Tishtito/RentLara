@@ -24,6 +24,8 @@ class PropertyResource extends JsonResource
             'billing_day' => $this->billing_day,
             /** The day its units bill on unless they have their own: billing_day ?? the account's. */
             'effective_billing_day' => $this->whenHas('effective_billing_day'),
+            /** How tenants pay, as entered; null = not set. Tenants get it worded as `payment_instructions`. */
+            'payment_details' => $this->payment_details,
             'caretaker' => $this->whenLoaded('caretaker', fn () => $this->caretaker ? [
                 'id' => $this->caretaker->id,
                 'name' => $this->caretaker->name,

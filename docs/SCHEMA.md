@@ -35,7 +35,7 @@ erDiagram
 | `invoices` (void) | `voided_at`, `voided_by`, `void_reason`; `billing_key` = `"{lease_id}:{period_start}"` is unique for live bills (null when void), so a voided period can be billed again. `replaces_invoice_id` → the void bill a re-bill (`InvoiceRebillService`) replaced. |
 | `users` | Admin portal logins. `role` = super_admin (no account) / staff; `status` = active / invited / suspended. |
 | `roles`, `permissions`, `model_has_roles`, `role_has_permissions` | Spatie. Roles with `account_id` NULL are built-in templates; others belong to one account. `model_has_roles.account_id` = the account the role applies in. |
-| `properties` | Buildings/plots a landlord owns. |
+| `properties` | Buildings/plots a landlord owns. `payment_details` (JSON, null = not set) = how tenants pay: `paybill` {number, account `house`/`fixed`, account_number}, `till` {number, name}, `phone` {number, name}, `bank` {bank, branch, account_name, account_number}, `note`. Read live on bills, never snapshotted. |
 | `units` | Houses inside a property (`7-7`), with asking rent and occupancy status. |
 | `charge_rates` | Landlord settings: electricity & water price per unit (metered), garbage fee (fixed), plus any extra charges. Versioned by date; optional per-unit override. |
 | `tenants` | Tenant portal logins: email **or** national ID + password. Password is null until the invitation is accepted. |

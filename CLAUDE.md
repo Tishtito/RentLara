@@ -168,6 +168,11 @@ rent 20 Oct – 4 Nov (16 of 30 days) 8,000 = **23,000**.
   (`InvoiceVoidService`: latest bill of the lease, nothing paid; sets void + reason, clears `billing_key`, rolls the lease back
   one cycle so the next run re-bills the period). Resend/void need permission `invoices.manage` (Manager, Accountant, Owner).
   Idempotency is now `invoices.billing_key` (unique, `"{lease}:{period_start}"`, null when void), not unique(lease_id, period_start).
+- **How tenants pay (per property):** `properties.payment_details` (paybill with the house number or a fixed account number, till, phone,
+  bank, note; `POST|PUT properties`, left out = unchanged, sent = replaced as a whole, null = cleared). Worded only by
+  `App\Support\PaymentInstructions` → `payment_instructions` on one bill (`GET invoices/{id}`, portal bill) and each portal home, plus the
+  bill email + PDF (`mail.partials.payment-instructions`; WhatsApp gets it in the PDF). Always the property's current details, never
+  snapshotted on a bill. Tests: `PaymentInstructionsTest`, `PropertiesApiTest`, `InvoiceEmailTest`, `TenantPortalApiTest`.
 - **Change rent / re-bill one tenant:** `PUT leases/{id}/rent` (`leases.manage`) → `LeaseRentChangeSubmitted` →
   `LeaseService::changeRent` (updates `leases.monthly_rent`, history row in `lease_rent_changes`, `LeaseRentChanged`; from the next
   bill, old bills keep theirs); `GET leases/{id}/rent-changes`. `POST invoices/{id}/rebill` (`invoices.manage`) → `InvoiceRebillService`:

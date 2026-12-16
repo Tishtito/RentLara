@@ -37,7 +37,7 @@ class TenantStatement
     public function homes(Tenant $tenant): Collection
     {
         $leases = $tenant->leases()
-            ->with('unit:id,unit_number,property_id', 'unit.property:id,name')
+            ->with('unit:id,unit_number,property_id', 'unit.property:id,name,payment_details')
             ->orderByDesc('start_date')->orderByDesc('id')
             ->get();
 
@@ -78,7 +78,7 @@ class TenantStatement
     public function invoice(Tenant $tenant, int $id): Invoice
     {
         return $this->bills($tenant)
-            ->with(['items', 'unit:id,unit_number,property_id', 'unit.property:id,name'])
+            ->with(['items', 'unit:id,unit_number,property_id', 'unit.property:id,name,payment_details'])
             ->findOrFail($id);
     }
 

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\InvoiceResource;
 use App\Http\Resources\TenantPaymentResource;
 use App\Services\Portal\TenantStatement;
+use App\Support\PaymentInstructions;
 use Dedoc\Scramble\Attributes\Group;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -38,6 +39,8 @@ class HomeController extends Controller
                 'next_billing_date' => $home['lease']->next_billing_date?->toDateString(),
                 /** Running balance: positive = owes, negative = credit. */
                 'balance' => $home['balance'],
+                /** How to pay the landlord for this home; null when they haven't entered it. */
+                'payment_instructions' => PaymentInstructions::for($home['lease']->unit?->property?->payment_details, $home['lease']->unit?->unit_number),
                 'latest_invoice' => $home['latest_invoice'] ? new InvoiceResource($home['latest_invoice']) : null,
             ])->values(),
             'recent_payments' => TenantPaymentResource::collection($statement->recentPayments($tenant)),

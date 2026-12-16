@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Services\Ledger\LeaseLedgerService;
 use App\Services\Notifications\DeliveryError;
 use App\Support\Money;
+use App\Support\PaymentInstructions;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -65,6 +66,12 @@ class InvoiceResource extends JsonResource
                 'unit_number' => $this->unit->unit_number,
                 'property_name' => $this->unit->property?->name,
             ]),
+            /** How to pay, worded for this house (null when the property has no payment details): one bill only, not lists. */
+            'payment_instructions' => $this->when(
+                $this->relationLoaded('unit') && $this->unit?->relationLoaded('property')
+                    && array_key_exists('payment_details', $this->unit->property?->getAttributes() ?? []),
+                fn () => PaymentInstructions::for($this->unit->property->payment_details, $this->unit->unit_number),
+            ),
             /** Every time the bill was sent (newest first): only on GET invoices/{id}. */
             'deliveries' => $this->whenLoaded('notificationDeliveries', fn () => $this->notificationDeliveries->map(fn ($d) => [
                 'id' => $d->id,
