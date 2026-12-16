@@ -19,6 +19,8 @@ use InvalidArgumentException;
  *        prorated rent = monthly rent × days ÷ 30      (always 30, whatever the month)
  *    rounded to the nearest shilling and never more than one month's rent.
  *    Moving in ON the billing day = a full month's rent.
+ *    The landlord can instead charge a full month's rent for those same days (chosen at each move-in,
+ *    leases.move_in_billing); the next monthly bill is still on the next billing date.
  *  - When a let unit's billing day changes, its next bill moves to the first new billing day on or after
  *    the old one, and that bill also charges the days in between (gapRent: same ÷ 30 rule), so no day is
  *    free or billed twice.
@@ -96,8 +98,9 @@ final class BillingCalendar
     /**
      * Move-in rent: from move-in date up to (not including) the next billing date.
      * Amounts are integer cents; the prorated amount is rounded to the whole shilling.
+     * $chargeFullMonth charges the whole month's rent for those days instead.
      */
-    public static function moveInRent(int $monthlyRentCents, DateTimeInterface $moveInDate, int $billingDay): MoveInRent
+    public static function moveInRent(int $monthlyRentCents, DateTimeInterface $moveInDate, int $billingDay, bool $chargeFullMonth = false): MoveInRent
     {
         $start = self::day($moveInDate);
         $nextBilling = self::nextBillingDateAfter($start, $billingDay);
@@ -108,6 +111,10 @@ final class BillingCalendar
         }
 
         $days = self::daysBetween($start, $nextBilling);
+
+        if ($chargeFullMonth) {
+            return new MoveInRent($start, $periodEnd, $days, $monthlyRentCents, $monthlyRentCents, true, $nextBilling, fullMonthChosen: true);
+        }
 
         return new MoveInRent($start, $periodEnd, $days, self::prorate($monthlyRentCents, $days), $monthlyRentCents, false, $nextBilling);
     }

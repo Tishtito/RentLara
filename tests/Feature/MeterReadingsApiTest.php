@@ -88,7 +88,7 @@ class MeterReadingsApiTest extends TestCase
 
         $this->postJson("/api/admin/units/{$unit->id}/move-in", [
             'tenant' => ['first_name' => 'Peter', 'last_name' => 'Mwangi', 'phone' => '0722000481'],
-            'lease' => ['monthly_rent' => '10000', 'start_date' => '2026-11-01'], // move-in bill 1–4 Nov, first monthly bill 5 Nov
+            'lease' => ['monthly_rent' => '10000', 'start_date' => '2026-11-01', 'move_in_billing' => 'prorated'], // move-in bill 1–4 Nov, first monthly bill 5 Nov
             'opening_readings' => [$electricity->id => '500', $water->id => '40'],
         ])->assertAccepted();
 

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\InvoiceStatus;
 use App\Enums\LeaseStatus;
+use App\Enums\MoveInBilling;
 use App\Models\Concerns\BelongsToAccount;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -26,7 +27,7 @@ class Lease extends Model
     use BelongsToAccount, HasFactory, SoftDeletes;
 
     protected $fillable = [
-        'account_id', 'unit_id', 'tenant_id', 'start_date', 'end_date', 'monthly_rent',
+        'account_id', 'unit_id', 'tenant_id', 'start_date', 'move_in_billing', 'end_date', 'monthly_rent',
         'deposit_amount', 'deposit_invoiced_at', 'onboarded_on', 'opening_balance', 'last_billed_on', 'next_billing_date', 'status', 'notes',
     ];
 
@@ -35,6 +36,7 @@ class Lease extends Model
         return [
             'status' => LeaseStatus::class,
             'start_date' => 'date',
+            'move_in_billing' => MoveInBilling::class,
             'end_date' => 'date',
             'last_billed_on' => 'date',
             'next_billing_date' => 'date',

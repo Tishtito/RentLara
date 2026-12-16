@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Admin;
 
 use App\Data\MoveInData;
+use App\Enums\MoveInBilling;
 use App\Support\CurrentAccount;
 use App\Support\Phone;
 use Carbon\CarbonImmutable;
@@ -59,6 +60,19 @@ class MoveInRequest extends FormRequest
              */
             'lease.start_date' => ['required', 'date'],
             /**
+             * New tenants only (required): the rent on the move-in bill. `prorated` = the days up to the next
+             * billing day (rent × days ÷ 30); `full_month` = a full month's rent for those days. Either way the
+             * next monthly bill is on the next billing day.
+             *
+             * @example prorated
+             */
+            'lease.move_in_billing' => [
+                Rule::requiredIf(! $this->boolean('lease.existing')),
+                Rule::prohibitedIf($this->boolean('lease.existing')),
+                'nullable',
+                Rule::enum(MoveInBilling::class),
+            ],
+            /**
              * The tenant already lives here (the landlord is joining Rentflow): no move-in bill, the deposit is
              * already held, the opening readings are today's, and billing starts on the next billing day.
              */
@@ -80,6 +94,8 @@ class MoveInRequest extends FormRequest
     public function messages(): array
     {
         return [
+            'lease.move_in_billing.required' => 'Choose how to charge the first rent.',
+            'lease.move_in_billing.prohibited' => 'A tenant already living here has no move-in bill.',
             'tenant.email.unique' => 'You already have a tenant with this email.',
             'tenant.national_id.unique' => 'You already have a tenant with this national ID.',
         ];
@@ -90,7 +106,7 @@ class MoveInRequest extends FormRequest
         return [
             'tenant.first_name' => 'first name', 'tenant.last_name' => 'last name', 'tenant.phone' => 'phone',
             'tenant.email' => 'email', 'tenant.national_id' => 'national ID', 'lease.monthly_rent' => 'monthly rent',
-            'lease.deposit_amount' => 'deposit', 'lease.start_date' => 'move-in date', 'lease.opening_balance' => 'opening arrears',
+            'lease.deposit_amount' => 'deposit', 'lease.start_date' => 'move-in date', 'lease.move_in_billing' => 'first rent', 'lease.opening_balance' => 'opening arrears',
         ];
     }
 
@@ -113,6 +129,7 @@ class MoveInRequest extends FormRequest
             startDate: CarbonImmutable::parse($this->input('lease.start_date')),
             existing: $this->boolean('lease.existing'),
             firstBillDate: $this->filled('lease.first_bill_date') ? CarbonImmutable::parse($this->input('lease.first_bill_date')) : null,
+            moveInBilling: MoveInBilling::tryFrom((string) $this->input('lease.move_in_billing')),
             openingReadings: collect($this->input('opening_readings', []))
                 ->filter(fn ($v) => $v !== null && $v !== '')
                 ->map(fn ($v) => number_format((float) $v, 2, '.', ''))

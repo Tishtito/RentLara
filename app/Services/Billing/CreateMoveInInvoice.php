@@ -4,6 +4,7 @@ namespace App\Services\Billing;
 
 use App\Enums\InvoiceStatus;
 use App\Enums\InvoiceType;
+use App\Enums\MoveInBilling;
 use App\Events\InvoiceIssued;
 use App\Models\Account;
 use App\Models\Invoice;
@@ -21,6 +22,7 @@ use Illuminate\Support\Facades\DB;
  *   Rent 20 Oct – 4 Nov (16 of 30 days)              8,000    = 15,000 × 16 ÷ 30
  *   Total due on move-in                            23,000
  *
+ * The rent is a full month instead when the landlord chose that (leases.move_in_billing).
  * Only deposit and rent: garbage and other fixed charges start on the first monthly bill, metered
  * charges from the opening meter readings. Rules: BillingCalendar::moveInRent(). Safe to call twice
  * (returns the existing move-in bill).
@@ -46,7 +48,12 @@ class CreateMoveInInvoice
             }
 
             $account = Account::query()->findOrFail($lease->account_id);
-            $rent = BillingCalendar::moveInRent(Money::toCents($lease->monthly_rent), $lease->start_date, $this->leases->billingDay($lease));
+            $rent = BillingCalendar::moveInRent(
+                Money::toCents($lease->monthly_rent),
+                $lease->start_date,
+                $this->leases->billingDay($lease),
+                chargeFullMonth: $lease->move_in_billing === MoveInBilling::FullMonth,
+            );
             $today = $issueDate ?? CarbonImmutable::now($account->timezone)->startOfDay();
 
             $lines = [];

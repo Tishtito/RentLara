@@ -50,6 +50,26 @@ class BillingCalendarTest extends TestCase
         $this->assertSame($amount * 100, $r->amountCents);
     }
 
+    public static function fullMonths(): array
+    {
+        // [move-in, expected days covered, expected description]; billing day 5, rent 15,000
+        return [
+            '20 Oct' => ['2026-10-20', 16, 'Rent 20 Oct – 4 Nov (full month)'],
+            'the day before billing' => ['2026-11-04', 1, 'Rent 4 Nov – 4 Nov (full month)'],
+            'on the billing day: the same as always' => ['2026-10-05', 30, 'Rent 5 Oct – 4 Nov'],
+        ];
+    }
+
+    #[DataProvider('fullMonths')]
+    public function test_full_month_chosen_at_move_in(string $moveIn, int $days, string $description): void
+    {
+        $r = BillingCalendar::moveInRent(1500000, new DateTimeImmutable($moveIn), 5, chargeFullMonth: true);
+
+        $this->assertSame([1500000, $days, true], [$r->amountCents, $r->days, $r->fullMonth]);
+        $this->assertSame($description, $r->description());
+        $this->assertSame('2026-11-05', $r->firstBillingDate->format('Y-m-d'));
+    }
+
     public function test_move_in_rent_description_and_first_bill(): void
     {
         $r = BillingCalendar::moveInRent(1500000, new DateTimeImmutable('2026-10-20'), 5);

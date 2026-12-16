@@ -2,6 +2,7 @@
 
 namespace App\Data;
 
+use App\Enums\MoveInBilling;
 use Carbon\CarbonImmutable;
 
 /** A tenant moving into a unit: the tenant, their lease and the meters' opening readings. */
@@ -24,5 +25,7 @@ final readonly class MoveInData
         public bool $existing = false,
         /** Existing tenants: the first Rentflow bill (default the next billing day). */
         public ?CarbonImmutable $firstBillDate = null,
+        /** New tenants: rent on the move-in bill, the remaining days or a full month. */
+        public ?MoveInBilling $moveInBilling = null,
     ) {}
 }

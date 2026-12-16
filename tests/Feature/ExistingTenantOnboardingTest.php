@@ -87,6 +87,11 @@ class ExistingTenantOnboardingTest extends TestCase
         $this->addExisting(['existing' => false, 'first_bill_date' => '2026-12-05'])->assertUnprocessable()->assertJsonValidationErrors('lease.first_bill_date');
     }
 
+    public function test_first_rent_choice_is_refused_for_existing_tenants(): void
+    {
+        $this->addExisting(['move_in_billing' => 'full_month'])->assertUnprocessable()->assertJsonValidationErrors('lease.move_in_billing');
+    }
+
     private function addExisting(array $lease = [])
     {
         return $this->postJson("/api/admin/units/{$this->unit->id}/move-in", [
