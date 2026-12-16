@@ -114,11 +114,44 @@ class MoveInBillTest extends TestCase
         $this->assertSame(['2026-11-05', '2026-12-04'], [$monthly->period_start->toDateString(), $monthly->period_end->toDateString()]);
     }
 
-    private function moveIn(string $date)
+    public function test_a_full_month_can_be_charged_for_the_month_of_entry(): void
+    {
+        $this->moveIn('2026-10-20', 'full_month')->assertAccepted();
+
+        $bill = $this->moveInBill();
+        $rent = $bill->items->firstWhere('charge_code', 'rent');
+        $this->assertSame(['Rent 20 Oct – 4 Nov (full month)', '1.00', '15000.00', '15000.00'], [$rent->description, $rent->quantity, $rent->rate, $rent->amount]);
+        $this->assertSame('30000.00', $bill->total_due);
+        $this->assertSame('2026-11-04', $bill->period_end->toDateString());
+        $this->assertSame('2026-11-05', $this->lease()->next_billing_date->toDateString());
+
+        // The billing day doesn't move: 5 Nov charges the next full month, with no gap line.
+        Carbon::setTestNow('2026-11-05 06:00:00');
+        $this->postJson('/api/admin/readings', ['readings' => [
+            ['meter_id' => $this->meters['electricity']->id, 'reading' => '540'],
+            ['meter_id' => $this->meters['water']->id, 'reading' => '43'],
+        ]])->assertAccepted();
+        $this->runBilling('2026-11-05');
+
+        $monthly = $this->asKims(fn () => Invoice::with('items')->where('unit_id', $this->unit->id)->where('type', 'monthly')->sole());
+        $this->assertSame('15000.00', $monthly->items->firstWhere('charge_code', 'rent')->amount);
+        $this->assertNull($monthly->items->firstWhere('charge_code', 'rent_adjustment'));
+        $this->assertSame('30000.00', $monthly->balance_brought_forward);
+    }
+
+    public function test_the_first_rent_must_be_chosen(): void
+    {
+        $this->moveIn('2026-10-20', null)->assertUnprocessable()
+            ->assertJsonValidationErrors(['lease.move_in_billing' => 'Choose how to charge the first rent.']);
+        $this->moveIn('2026-10-20', 'half')->assertUnprocessable()->assertJsonValidationErrors('lease.move_in_billing');
+        $this->assertFalse($this->asKims(fn () => Lease::where('unit_id', $this->unit->id)->exists()));
+    }
+
+    private function moveIn(string $date, ?string $firstRent = 'prorated')
     {
         return $this->postJson("/api/admin/units/{$this->unit->id}/move-in", [
             'tenant' => ['first_name' => 'Peter', 'last_name' => 'Mwangi', 'phone' => '0722000481', 'email' => 'peter@example.com'],
-            'lease' => ['monthly_rent' => '15000', 'deposit_amount' => '15000', 'start_date' => $date],
+            'lease' => ['monthly_rent' => '15000', 'deposit_amount' => '15000', 'start_date' => $date, 'move_in_billing' => $firstRent],
             'opening_readings' => [$this->meters['electricity']->id => '520', $this->meters['water']->id => '41'],
         ]);
     }

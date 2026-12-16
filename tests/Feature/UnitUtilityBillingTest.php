@@ -95,7 +95,7 @@ class UnitUtilityBillingTest extends TestCase
 
         $moveIn = fn (array $readings) => $this->postJson("/api/admin/units/{$unit->id}/move-in", [
             'tenant' => ['first_name' => 'Peter', 'last_name' => 'Mwangi', 'phone' => '0722000481', 'email' => 'peter@example.com'],
-            'lease' => ['monthly_rent' => '15000', 'deposit_amount' => '15000', 'start_date' => '2026-11-05'],
+            'lease' => ['monthly_rent' => '15000', 'deposit_amount' => '15000', 'start_date' => '2026-11-05', 'move_in_billing' => 'prorated'],
             'opening_readings' => $readings,
         ]);
         $moveIn([])->assertUnprocessable()->assertJsonValidationErrors("opening_readings.{$electricity->id}");

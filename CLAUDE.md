@@ -50,7 +50,9 @@ Design notes: `docs/SCHEMA.md` (tables, ERD, billing logic) and `docs/SETUP.md` 
    the billing day + arrears. Changing a day moves running leases to the first new day on or after their next bill; that
    bill also charges the days in between (`rent_adjustment` line, rent × days ÷ 30, `BillingCalendar::gapRent`).
 6. **Move-in bill = deposit + prorated rent**: rent × days(move-in → next billing day) ÷ **30** (always 30), rounded to
-   the shilling, max one month; moving in on the billing day = a full month. Made with the lease (`MoveInService` →
+   the shilling, max one month; moving in on the billing day = a full month. The landlord must choose per
+   new tenant (`lease.move_in_billing`, no default, added 16 Dec 2026): `prorated` (this rule) or `full_month` (a full month's rent
+   for the same days; the next bill is still on the next billing day). Made with the lease (`MoveInService` →
    `CreateMoveInInvoice`). Rules live in `app/Services/Billing/BillingCalendar.php` only (mirrored in
    `../frontend/packages/core/src/billing.ts`; keep `BillingCalendarTest` and `billing.test.ts` in step).
 

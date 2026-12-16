@@ -42,7 +42,7 @@ class WhatsAppMoveInInvitationTest extends TestCase
         $this->actingAsAdmin();
         $this->postJson("/api/admin/units/{$unit->id}/move-in", [
             'tenant' => ['first_name' => 'Peter', 'last_name' => 'Mwangi', 'phone' => '0722 000 481', 'email' => 'peter@example.com'],
-            'lease' => ['monthly_rent' => '15000', 'deposit_amount' => '15000', 'start_date' => '2026-10-01'],
+            'lease' => ['monthly_rent' => '15000', 'deposit_amount' => '15000', 'start_date' => '2026-10-01', 'move_in_billing' => 'prorated'],
             'opening_readings' => [$meters['electricity']->id => '520', $meters['water']->id => '41'],
         ])->assertAccepted();
 

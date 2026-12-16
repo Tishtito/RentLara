@@ -132,7 +132,7 @@ class ChargeExclusionTest extends TestCase
         $meters = $this->asKims(fn () => Meter::where('unit_id', $this->lease->unit_id)->pluck('id', 'charge_code'));
         $this->postJson("/api/admin/units/{$this->lease->unit_id}/move-in", [
             'tenant' => ['first_name' => 'Peter', 'last_name' => 'Mwangi', 'phone' => '0722000481'],
-            'lease' => ['monthly_rent' => '15000', 'deposit_amount' => '0', 'start_date' => '2026-11-05'],
+            'lease' => ['monthly_rent' => '15000', 'deposit_amount' => '0', 'start_date' => '2026-11-05', 'move_in_billing' => 'prorated'],
             'opening_readings' => [$meters['electricity'] => '180', $meters['water'] => '75'],
         ])->assertAccepted();
         $peter = $this->asKims(fn () => Lease::where('unit_id', $this->lease->unit_id)->whereKeyNot($this->lease->id)->sole());
