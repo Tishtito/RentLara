@@ -147,7 +147,7 @@ class BillingDayOverrideTest extends TestCase
 
         return $this->postJson("/api/admin/units/{$unit->id}/move-in", [
             'tenant' => ['first_name' => 'New', 'last_name' => 'Tenant', 'phone' => $phone, 'email' => $email],
-            'lease' => ['monthly_rent' => '15000', 'deposit_amount' => '0', 'start_date' => '2026-11-12'],
+            'lease' => ['monthly_rent' => '15000', 'deposit_amount' => '0', 'start_date' => '2026-11-12', 'move_in_billing' => 'prorated'],
             'opening_readings' => [$meters['electricity'] => '520', $meters['water'] => '41'],
         ]);
     }

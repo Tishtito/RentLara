@@ -69,6 +69,7 @@ class MoveInService
                 'unit_id' => $unit->id,
                 'tenant_id' => $tenant->id,
                 'start_date' => $data->startDate->toDateString(),
+                'move_in_billing' => $data->moveInBilling,
                 'monthly_rent' => $data->monthlyRent,
                 'deposit_amount' => $data->depositAmount,
                 'opening_balance' => $data->openingBalance,
@@ -102,7 +103,7 @@ class MoveInService
                 }
             }
 
-            // New tenants: deposit + rent up to the first billing day (e.g. 20 Oct → 4 Nov = 16 of 30 days).
+            // New tenants: deposit + rent up to the first billing day (e.g. 20 Oct → 4 Nov = 16 of 30 days, or a full month if chosen).
             if (! $data->existing) {
                 ($this->moveInInvoice)($lease);
             }

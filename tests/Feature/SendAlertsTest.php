@@ -101,7 +101,7 @@ class SendAlertsTest extends TestCase
             ->create(['property_id' => Property::firstOrFail()->id, 'status' => UnitStatus::Vacant]));
         $moveIn = fn (Unit $unit, array $tenant) => $this->postJson("/api/admin/units/{$unit->id}/move-in", [
             'tenant' => $tenant + ['first_name' => 'Peter', 'last_name' => 'Mwangi', 'phone' => '0722 000 481'],
-            'lease' => ['monthly_rent' => '15000', 'deposit_amount' => '15000', 'start_date' => '2026-10-01'],
+            'lease' => ['monthly_rent' => '15000', 'deposit_amount' => '15000', 'start_date' => '2026-10-01', 'move_in_billing' => 'prorated'],
         ])->assertAccepted();
 
         $moveIn($units[0], ['email' => 'peter@example.com'])

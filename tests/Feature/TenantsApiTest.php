@@ -230,7 +230,7 @@ class TenantsApiTest extends TestCase
     {
         return array_replace([
             'tenant' => ['first_name' => 'Peter', 'last_name' => 'Mwangi', 'phone' => '0722 000 481', 'email' => 'Peter@Example.com', 'national_id' => '29384756'],
-            'lease' => ['monthly_rent' => '15000', 'deposit_amount' => '15000', 'start_date' => '2026-10-01', 'opening_balance' => '500'],
+            'lease' => ['monthly_rent' => '15000', 'deposit_amount' => '15000', 'start_date' => '2026-10-01', 'move_in_billing' => 'prorated', 'opening_balance' => '500'],
             'opening_readings' => [$this->meters['electricity']->id => '520', $this->meters['water']->id => '41'],
         ], $overrides);
     }

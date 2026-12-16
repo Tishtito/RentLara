@@ -77,7 +77,10 @@ rolls `last_billed_on` back over the gap too, so the corrected bill charges it a
 
 **Move-in bill** (`CreateMoveInInvoice`, made with the lease by `MoveInService`, `invoices.type = move_in`):
 deposit (once, `leases.deposit_invoiced_at`) + rent × days(move-in → next billing day) ÷ 30, rounded to the shilling,
-max one month (moving in on the billing day = a full month). Due on move-in day. Sets `next_billing_date` = first billing day.
+max one month (moving in on the billing day = a full month). The landlord chooses at each move-in
+(`leases.move_in_billing`): `prorated` as above, or `full_month` = a full month's rent for those same days
+("Rent 20 Oct – 4 Nov (full month)"); the next bill is on the next billing day either way. Null = existing tenants and
+older leases (prorated). Re-billing keeps the choice. Due on move-in day. Sets `next_billing_date` = first billing day.
 
 **Monthly bill** (`GenerateDueInvoices` daily 06:00 → `BillingRunRequested` per active account → `BillingService`):
 1. A `billing_runs` row per account.

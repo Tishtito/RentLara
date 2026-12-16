@@ -100,6 +100,23 @@ class InvoiceRebillTest extends TestCase
         $this->postJson("/api/admin/invoices/{$bill->id}/rebill", ['reason' => 'x'])->assertForbidden();
     }
 
+    public function test_rebilling_a_full_month_move_in_bill_keeps_the_full_month(): void
+    {
+        Carbon::setTestNow('2026-10-20 09:00:00');
+        $this->actingAsAdmin();
+        $unit = $this->asKims(fn () => Unit::factory()->create(['property_id' => Property::firstOrFail()->id, 'unit_number' => '7-8']));
+        $this->postJson("/api/admin/units/{$unit->id}/move-in", [
+            'tenant' => ['first_name' => 'Peter', 'last_name' => 'Mwangi', 'phone' => '0722000481'],
+            'lease' => ['monthly_rent' => '15000', 'deposit_amount' => '15000', 'start_date' => '2026-10-20', 'move_in_billing' => 'full_month'],
+        ])->assertAccepted();
+        $old = $this->asKims(fn () => Invoice::where('unit_id', $unit->id)->sole());
+
+        $this->putJson("/api/admin/leases/{$old->lease_id}/rent", ['monthly_rent' => '12000'])->assertAccepted();
+        $id = $this->postJson("/api/admin/invoices/{$old->id}/rebill", ['reason' => 'Rent typo'])->assertAccepted()->json('invoice_id');
+
+        $this->assertSame('27000.00', $this->asKims(fn () => Invoice::findOrFail($id))->total_due); // 15,000 deposit + 12,000
+    }
+
     public function test_rebill_a_move_in_bill_with_a_corrected_rent(): void
     {
         Carbon::setTestNow('2026-10-20 09:00:00');
@@ -107,7 +124,7 @@ class InvoiceRebillTest extends TestCase
         $unit = $this->asKims(fn () => Unit::factory()->create(['property_id' => Property::firstOrFail()->id, 'unit_number' => '7-8']));
         $this->postJson("/api/admin/units/{$unit->id}/move-in", [
             'tenant' => ['first_name' => 'Peter', 'last_name' => 'Mwangi', 'phone' => '0722000481', 'email' => 'peter@example.com'],
-            'lease' => ['monthly_rent' => '15000', 'deposit_amount' => '15000', 'start_date' => '2026-10-20'],
+            'lease' => ['monthly_rent' => '15000', 'deposit_amount' => '15000', 'start_date' => '2026-10-20', 'move_in_billing' => 'prorated'],
         ])->assertAccepted();
         $old = $this->asKims(fn () => Invoice::where('unit_id', $unit->id)->sole());
         $this->assertSame('23000.00', $old->total_due);
