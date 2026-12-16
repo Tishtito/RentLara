@@ -7,6 +7,7 @@ use App\Events\NotificationQueued;
 use App\Mail\InvoiceIssuedMail;
 use App\Models\Invoice;
 use App\Models\NotificationDelivery;
+use App\Models\Property;
 use App\Models\Tenant;
 use App\Services\Billing\InvoicePdf;
 use App\Services\Notifications\NotificationSender;
@@ -74,6 +75,32 @@ class InvoiceEmailTest extends TestCase
         $mail->assertSeeInHtml('10 November 2026');
 
         $this->assertStringStartsWith('%PDF', app(InvoicePdf::class)->render($invoice));
+    }
+
+    public function test_email_and_pdf_say_how_to_pay(): void
+    {
+        Mail::fake();
+        $this->runBilling();
+        $load = fn () => $this->asKims(fn () => Invoice::with(['items', 'tenant', 'unit.property', 'account'])->firstOrFail());
+
+        // Nothing entered: the bill looks as before.
+        (new InvoiceIssuedMail($load()))->assertDontSeeInHtml('How to pay');
+        $this->assertStringNotContainsString('How to pay', view('pdf.invoice', ['invoice' => $load()])->render());
+
+        // Entered after the bill was made: shown too (details are always the current ones).
+        $this->asKims(fn () => Property::firstOrFail()->update(['payment_details' => [
+            'paybill' => ['number' => '522533', 'account' => 'house'],
+            'bank' => ['bank' => 'KCB', 'account_name' => 'Kims & Sons', 'account_number' => '1100223344'],
+            'note' => "Send the message to <b>Kim</b>.\n\n    Thank you.",
+        ]]));
+
+        $mail = new InvoiceIssuedMail($load());
+        $expected = ['How to pay', 'M-Pesa Paybill', '522533', 'Account number', '7-7', 'Bank transfer', 'Kims &amp; Sons', '1100223344', '&lt;b&gt;Kim&lt;/b&gt;.<br>', 'Thank you.'];
+        $mail->assertSeeInOrderInHtml($expected, false);
+        $this->assertStringNotContainsString('<pre>', $mail->render());
+
+        $this->view('pdf.invoice', ['invoice' => $load()])->assertSeeInOrder($expected, false);
+        $this->assertStringStartsWith('%PDF', app(InvoicePdf::class)->render($load()));
     }
 
     public function test_tenant_who_only_wants_sms_gets_no_email(): void

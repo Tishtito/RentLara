@@ -8,6 +8,7 @@ use App\Models\Account;
 use App\Models\Invoice;
 use App\Models\Lease;
 use App\Models\Payment;
+use App\Models\Property;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Ledger\LeaseLedgerService;
@@ -46,6 +47,25 @@ class TenantPortalApiTest extends TestCase
             ->assertJsonPath('recent_payments.0.amount', '5000.00')
             ->assertJsonPath('recent_payments.0.reference', 'QK12ABC')
             ->assertJsonMissingPath('recent_payments.0.notes');
+    }
+
+    public function test_home_and_bill_say_how_to_pay(): void
+    {
+        $bill = $this->firstInvoice();
+        $this->actingAs($this->jane, 'tenant')->getJson('/api/portal/home')->assertJsonPath('homes.0.payment_instructions', null);
+
+        $this->asKims(function () {
+            Property::firstOrFail()->update(['payment_details' => ['paybill' => ['number' => '522533', 'account' => 'house']]]);
+            Property::factory()->create(['account_id' => $this->kims->id, 'name' => 'Elsewhere', 'payment_details' => ['till' => ['number' => '999999']]]);
+        });
+        $expected = ['methods' => [['key' => 'paybill', 'title' => 'M-Pesa Paybill', 'lines' => [
+            ['label' => 'Paybill number', 'value' => '522533', 'copy' => true],
+            ['label' => 'Account number', 'value' => '7-7', 'copy' => true],
+        ]]], 'note' => null];
+
+        $this->getJson('/api/portal/home')->assertOk()->assertJsonPath('homes.0.payment_instructions', $expected);
+        $this->getJson("/api/portal/invoices/{$bill->id}")->assertOk()->assertJsonPath('data.payment_instructions', $expected);
+        $this->getJson('/api/portal/invoices')->assertOk()->assertJsonMissingPath('data.0.payment_instructions');
     }
 
     public function test_bills_list_and_detail_are_the_tenants_own(): void
