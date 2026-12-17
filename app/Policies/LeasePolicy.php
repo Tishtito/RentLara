@@ -55,4 +55,10 @@ class LeasePolicy
     {
         return $user->can(Permission::BalancesExcuse->value) && $this->visibility->canSeeProperty($user, $lease->unit?->property);
     }
+
+    /** Add arrears to or take them off the tenant's balance, or undo it. */
+    public function adjustBalance(User $user, Lease $lease): bool
+    {
+        return $user->can(Permission::BalancesAdjust->value) && $this->visibility->canSeeProperty($user, $lease->unit?->property);
+    }
 }

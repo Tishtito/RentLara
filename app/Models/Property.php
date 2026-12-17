@@ -15,13 +15,14 @@ class Property extends Model
     use BelongsToAccount, HasFactory, SoftDeletes;
 
     protected $fillable = [
-        'account_id', 'name', 'code', 'address', 'town', 'county', 'caretaker_id', 'status', 'notes', 'billing_day',
+        'account_id', 'name', 'code', 'address', 'town', 'county', 'caretaker_id', 'status', 'notes', 'billing_day', 'payment_details',
     ];
 
     protected function casts(): array
     {
         return [
             'billing_day' => 'integer', // null = the account's billing day; units can override it
+            'payment_details' => 'array', // how tenants pay; shape in App\Support\PaymentInstructions
         ];
     }
 

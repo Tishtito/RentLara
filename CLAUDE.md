@@ -36,7 +36,8 @@ Design notes: `docs/SCHEMA.md` (tables, ERD, billing logic) and `docs/SETUP.md` 
    `effective_to` may change). Change a price with `ChargeRateService::change()`. Unit-level rows override
    property-wide ones (`ChargeRateService::resolve()`).
 3. **Arrears are a running balance per lease:**
-   `opening_balance + Σ invoices.current_charges (not void) − Σ confirmed payments − Σ excused balances (not undone)`
+   `opening_balance + Σ invoices.current_charges (not void) − Σ confirmed payments − Σ excused balances (not undone)
+   + Σ arrears adjustments (signed, not undone)` (adjustments added 18 Dec 2026)
    (`LeaseLedgerService::balance()`). Each new bill snapshots it into `invoices.balance_brought_forward`.
 4. **Authorization = Spatie roles/permissions per landlord account** (teams, key `account_id`; `CurrentAccount` is the
    team resolver). Permissions are the `App\Enums\Permission` catalogue (`php artisan permissions:sync`). Built-in role
@@ -168,6 +169,11 @@ rent 20 Oct – 4 Nov (16 of 30 days) 8,000 = **23,000**.
   (`InvoiceVoidService`: latest bill of the lease, nothing paid; sets void + reason, clears `billing_key`, rolls the lease back
   one cycle so the next run re-bills the period). Resend/void need permission `invoices.manage` (Manager, Accountant, Owner).
   Idempotency is now `invoices.billing_key` (unique, `"{lease}:{period_start}"`, null when void), not unique(lease_id, period_start).
+- **How tenants pay (per property):** `properties.payment_details` (paybill with the house number or a fixed account number, till, phone,
+  bank, note; `POST|PUT properties`, left out = unchanged, sent = replaced as a whole, null = cleared). Worded only by
+  `App\Support\PaymentInstructions` → `payment_instructions` on one bill (`GET invoices/{id}`, portal bill) and each portal home, plus the
+  bill email + PDF (`mail.partials.payment-instructions`; WhatsApp gets it in the PDF). Always the property's current details, never
+  snapshotted on a bill. Tests: `PaymentInstructionsTest`, `PropertiesApiTest`, `InvoiceEmailTest`, `TenantPortalApiTest`.
 - **Change rent / re-bill one tenant:** `PUT leases/{id}/rent` (`leases.manage`) → `LeaseRentChangeSubmitted` →
   `LeaseService::changeRent` (updates `leases.monthly_rent`, history row in `lease_rent_changes`, `LeaseRentChanged`; from the next
   bill, old bills keep theirs); `GET leases/{id}/rent-changes`. `POST invoices/{id}/rebill` (`invoices.manage`) → `InvoiceRebillService`:
@@ -191,6 +197,15 @@ rent 20 Oct – 4 Nov (16 of 30 days) 8,000 = **23,000**.
   Not a payment: billed/collected don't change, no receipt. `LeaseLedgerService::refreshInvoiceStatus` keeps `invoices.amount_excused` (bills up to
   the excusal's `invoice_id`; later ones already carry less arrears; excusing the whole balance settles them all). Tenants never see
   it: `amount_excused` is admin-only, and messages ask for `Invoice::amountToPay()`. Admin UI: tenant page "Excuse balance…". Tests: `BalanceExcusalTest`.
+- **Adjust arrears (add or take off by hand):** `GET|POST leases/{id}/balance-adjustments` `{amount (signed), reason}`,
+  `DELETE leases/{id}/balance-adjustments/{id}` (undo, row kept); permission `balances.adjust` (Owner, Manager) + `Visibility` →
+  `BalanceAdjustmentService`. For arrears forgotten/mistyped when an existing tenant was moved in. Old bills never change: an addition
+  shows in the next bill's `balance_brought_forward`; a reduction stops at what's owed and lowers open bills like an excusal
+  (`LeaseLedgerService::excusedCents`). Tenant isn't messaged. `reason` is private; optional `bill_note` (additions only, not editable) is
+  snapshotted by `BalanceAdjustmentService::attachNotes` (from `InvoiceBuilder` / `CreateMoveInInvoice`) into `invoices.arrears_notes` on the
+  first bill that carries it (`balance_adjustments.billed_invoice_id`; shown only if that bill has arrears; a void releases it for the
+  replacement), shown as "Includes X: note" under the arrears (bill page, portal, email, PDF). Admin UI: tenant page "Adjust arrears…".
+  Tests: `BalanceAdjustmentTest`.
 - **Failed messages (landlord):** `GET messages/failed`, `GET messages/{id}` (+ `tries`), `POST messages/{id}/resend`, `POST messages/failed/resend`,
   `POST|DELETE messages/{id}/dismissal` (see = `invoices.view`, act = `invoices.manage`, + `Visibility`) → `FailedMessages`: failed, not dismissed,
   no newer message for the same thing on that channel, bill not void. Resending reuses the row, goes to the tenant's CURRENT contact and the normal

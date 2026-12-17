@@ -130,6 +130,9 @@ Route::middleware(['auth:sanctum', 'actor:user', 'account', 'subscription'])->pr
     Route::get('leases/{lease}/balance-excusals', [LeaseController::class, 'balanceExcusals']);
     Route::post('leases/{lease}/balance-excusals', [LeaseController::class, 'excuseBalance']);
     Route::delete('leases/{lease}/balance-excusals/{excusal}', [LeaseController::class, 'undoBalanceExcusal'])->whereNumber('excusal');
+    Route::get('leases/{lease}/balance-adjustments', [LeaseController::class, 'balanceAdjustments']);
+    Route::post('leases/{lease}/balance-adjustments', [LeaseController::class, 'adjustBalance']);
+    Route::delete('leases/{lease}/balance-adjustments/{adjustment}', [LeaseController::class, 'undoBalanceAdjustment'])->whereNumber('adjustment');
     Route::get('leases/{lease}/rent-changes', [LeaseController::class, 'rentChanges']);
     Route::apiResource('tenants', TenantController::class)->only(['index', 'show', 'update']);
     Route::post('tenants/{tenant}/invitation', [TenantController::class, 'invite']);

@@ -17,6 +17,8 @@ final readonly class PropertyData
         public ?int $propertyId = null,
         /** 1–28, or null = the account's billing day. */
         public ?int $billingDay = null,
+        /** @var array<string, mixed>|null how tenants pay (App\Support\PaymentInstructions) */
+        public ?array $paymentDetails = null,
     ) {}
 
     /** @return array<string, mixed> */
@@ -32,6 +34,7 @@ final readonly class PropertyData
             'status' => $this->status,
             'notes' => $this->notes,
             'billing_day' => $this->billingDay,
+            'payment_details' => $this->paymentDetails,
         ];
     }
 }

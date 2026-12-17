@@ -37,6 +37,7 @@
     <br>
     @include('mail.partials.invoice-lines', ['invoice' => $invoice])
     <br>
+    @include('mail.partials.payment-instructions', ['invoice' => $invoice, 'columns' => 2])
     <p class="muted">Quote the invoice number when you pay.</p>
 </body>
 </html>

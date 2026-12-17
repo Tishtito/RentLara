@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Services\Ledger\LeaseLedgerService;
 use App\Services\Notifications\DeliveryError;
 use App\Support\Money;
+use App\Support\PaymentInstructions;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -29,6 +30,13 @@ class InvoiceResource extends JsonResource
             'due_date' => $this->due_date?->toDateString(),
             'current_charges' => $this->current_charges,
             'balance_brought_forward' => $this->balance_brought_forward,
+            /**
+             * Arrears added by hand that this bill is the first to carry, with the landlord's note to the tenant
+             * (shown under the arrears line). Empty for most bills.
+             *
+             * @var list<array{amount: string, note: string}>
+             */
+            'arrears_notes' => $this->arrears_notes ?? [],
             'total_due' => $this->total_due,
             'amount_paid' => $this->amount_paid,
             /** Admin only: how much of this bill was excused (tenants just see less to pay). */
@@ -65,6 +73,12 @@ class InvoiceResource extends JsonResource
                 'unit_number' => $this->unit->unit_number,
                 'property_name' => $this->unit->property?->name,
             ]),
+            /** How to pay, worded for this house (null when the property has no payment details): one bill only, not lists. */
+            'payment_instructions' => $this->when(
+                $this->relationLoaded('unit') && $this->unit?->relationLoaded('property')
+                    && array_key_exists('payment_details', $this->unit->property?->getAttributes() ?? []),
+                fn () => PaymentInstructions::for($this->unit->property->payment_details, $this->unit->unit_number),
+            ),
             /** Every time the bill was sent (newest first): only on GET invoices/{id}. */
             'deliveries' => $this->whenLoaded('notificationDeliveries', fn () => $this->notificationDeliveries->map(fn ($d) => [
                 'id' => $d->id,

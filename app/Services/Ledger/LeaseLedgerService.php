@@ -5,6 +5,7 @@ namespace App\Services\Ledger;
 use App\Enums\InvoiceStatus;
 use App\Enums\PaymentStatus;
 use App\Events\InvoicePaymentStatusChanged;
+use App\Models\BalanceAdjustment;
 use App\Models\BalanceExcusal;
 use App\Models\Invoice;
 use App\Models\Lease;
@@ -14,6 +15,7 @@ use App\Support\Money;
 /**
  * Arrears are a running balance per lease (confirmed decision #3):
  *   balance = opening_balance + Σ invoice current_charges (not void) − Σ confirmed payments − Σ excused (not undone)
+ *             + Σ arrears adjustments (signed, not undone)
  * Positive = tenant owes; negative = credit.
  */
 class LeaseLedgerService
@@ -31,9 +33,11 @@ class LeaseLedgerService
             ->sum('amount');
 
         $excused = $lease->balanceExcusals()->whereNull('undone_at')->sum('amount');
+        $adjusted = $lease->balanceAdjustments()->whereNull('undone_at')->sum('amount');
 
         return Money::fromCents(
             Money::toCents($lease->opening_balance) + Money::toCents($charges) - Money::toCents($paid) - Money::toCents($excused)
+            + Money::toCents($adjusted)
         );
     }
 
@@ -71,8 +75,16 @@ class LeaseLedgerService
             ->selectRaw('lease_id, SUM(amount) as total')
             ->pluck('total', 'lease_id');
 
+        $adjusted = BalanceAdjustment::query()
+            ->whereIn('lease_id', $leases->keys())
+            ->whereNull('undone_at')
+            ->groupBy('lease_id')
+            ->selectRaw('lease_id, SUM(amount) as total')
+            ->pluck('total', 'lease_id');
+
         return $leases->map(fn (Lease $lease, int $id) => Money::fromCents(
             Money::toCents($lease->opening_balance) + Money::toCents($charges[$id] ?? 0) - Money::toCents($paid[$id] ?? 0) - Money::toCents($excused[$id] ?? 0)
+            + Money::toCents($adjusted[$id] ?? 0)
         ))->all();
     }
 
@@ -113,19 +125,22 @@ class LeaseLedgerService
     }
 
     /**
-     * How much of what's left on a bill is excused. Only excusals made after the bill: a later bill's arrears line is
-     * already lower. One that cleared the whole balance settles the bill, however its payments were linked.
+     * How much of what's left on a bill is excused: excusals and arrears reductions (negative adjustments) made after
+     * the bill; a later bill's arrears line is already lower. One that cleared the whole balance settles the bill,
+     * however its payments were linked. Additions never touch bills already sent (the next bill carries them).
      */
     private function excusedCents(Invoice $invoice, int $leftCents): int
     {
-        $excusals = BalanceExcusal::query()
+        $after = fn ($query) => $query
             ->where('lease_id', $invoice->lease_id)
             ->where('invoice_id', '>=', $invoice->id)
-            ->whereNull('undone_at')
-            ->get();
+            ->whereNull('undone_at');
 
-        return $excusals->contains('clears_balance', true)
+        $excusals = $after(BalanceExcusal::query())->get(['amount', 'clears_balance']);
+        $reductions = $after(BalanceAdjustment::query())->where('amount', '<', 0)->get(['amount', 'clears_balance']);
+
+        return $excusals->contains('clears_balance', true) || $reductions->contains('clears_balance', true)
             ? $leftCents
-            : min($leftCents, $excusals->sum(fn (BalanceExcusal $e) => Money::toCents($e->amount)));
+            : min($leftCents, $excusals->sum(fn ($e) => Money::toCents($e->amount)) - $reductions->sum(fn ($r) => Money::toCents($r->amount)));
     }
 }

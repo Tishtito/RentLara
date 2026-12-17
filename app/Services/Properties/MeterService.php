@@ -8,6 +8,7 @@ use App\Models\ChargeRate;
 use App\Models\Meter;
 use App\Models\Property;
 use App\Models\Unit;
+use App\Support\UnitOrder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -91,7 +92,7 @@ class MeterService
         $charges = ChargeRate::query()->where('property_id', $property->id)->whereNull('unit_id')
             ->where('billing_type', BillingType::Metered)->whereNull('effective_to')
             ->orderBy('charge_code')->get(['charge_code', 'label', 'unit_of_measure']);
-        $units = Unit::query()->where('property_id', $property->id)->with('activeMeters')->orderBy('unit_number')->get();
+        $units = UnitOrder::sort(Unit::query()->where('property_id', $property->id)->with('activeMeters')->get());
         // Utilities a unit pays a fixed amount for (now or from its next bill) need no meter.
         $fixed = ChargeRate::query()->where('property_id', $property->id)->whereNotNull('unit_id')
             ->where('billing_type', BillingType::Fixed)->whereNull('effective_to')

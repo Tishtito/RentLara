@@ -12,6 +12,7 @@ use App\Models\Lease;
 use App\Models\Meter;
 use App\Services\Leases\ChargeExclusionService;
 use App\Services\Leases\LeaseService;
+use App\Services\Ledger\BalanceAdjustmentService;
 use App\Services\Ledger\LeaseLedgerService;
 use App\Services\Meters\MeterReadingService;
 use App\Services\Rates\ChargeRateService;
@@ -40,6 +41,7 @@ class InvoiceBuilder
         private MeterReadingService $readings,
         private InvoiceNumberGenerator $numbers,
         private ChargeExclusionService $exclusions,
+        private BalanceAdjustmentService $adjustments,
     ) {}
 
     /**
@@ -81,6 +83,7 @@ class InvoiceBuilder
             foreach ($lines as $sort => $line) {
                 $invoice->items()->create($line + ['sort_order' => $sort]);
             }
+            $this->adjustments->attachNotes($invoice);
 
             $this->leases->advanceCycle($lease, $end);
 

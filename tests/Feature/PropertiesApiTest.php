@@ -112,6 +112,60 @@ class PropertiesApiTest extends TestCase
         $this->putJson("/api/admin/properties/{$ruaka->id}", ['name' => 'Caretaker rename'])->assertForbidden();
     }
 
+    public function test_payment_details_are_saved_kept_and_cleared(): void
+    {
+        $this->actingAsAdmin();
+        $this->postJson('/api/admin/properties', ['name' => 'Ruaka Heights', 'payment_details' => [
+            'paybill' => ['number' => '522 533', 'account' => 'fixed', 'account_number' => '7788990'],
+            'till' => null,
+            'phone' => ['number' => '0712 345 678', 'name' => ''],
+            'bank' => ['bank' => 'KCB', 'branch' => '', 'account_name' => 'Kims Properties', 'account_number' => '1100223344', 'junk' => 'x'],
+            'note' => ' Send the M-Pesa message to the caretaker. ',
+        ]])->assertAccepted();
+
+        $ruaka = $this->asKims(fn () => Property::where('name', 'Ruaka Heights')->firstOrFail());
+        $saved = [
+            'paybill' => ['number' => '522533', 'account' => 'fixed', 'account_number' => '7788990'],
+            'phone' => ['number' => '+254712345678'],
+            'bank' => ['bank' => 'KCB', 'account_name' => 'Kims Properties', 'account_number' => '1100223344'],
+            'note' => 'Send the M-Pesa message to the caretaker.',
+        ];
+        $url = "/api/admin/properties/{$ruaka->id}";
+        $this->getJson($url)->assertJsonPath('data.payment_details', $saved);
+
+        // Left out = kept; sent = replaced as a whole; null = cleared.
+        $this->putJson($url, ['name' => 'Ruaka Heights A'])->assertAccepted();
+        $this->getJson($url)->assertJsonPath('data.payment_details', $saved);
+        $this->putJson($url, ['name' => 'Ruaka Heights A', 'payment_details' => ['paybill' => ['number' => '522533', 'account' => 'house', 'account_number' => 'old']]])->assertAccepted();
+        $this->getJson($url)->assertJsonPath('data.payment_details', ['paybill' => ['number' => '522533', 'account' => 'house']]);
+        $this->putJson($url, ['name' => 'Ruaka Heights A', 'payment_details' => null])->assertAccepted();
+        $this->getJson($url)->assertJsonPath('data.payment_details', null);
+    }
+
+    public function test_payment_details_are_checked(): void
+    {
+        $this->actingAsAdmin();
+        $send = fn (array $details) => $this->postJson('/api/admin/properties', ['name' => 'Ruaka Heights', 'payment_details' => $details])->assertUnprocessable();
+
+        $send(['paybill' => ['number' => '12', 'account' => 'fixed']])->assertJsonValidationErrors([
+            'payment_details.paybill.number' => 'A paybill number has 5 to 7 digits.',
+            'payment_details.paybill.account_number' => 'Enter the account number tenants should use.',
+        ]);
+        $send(['paybill' => ['number' => '522533']])->assertJsonValidationErrors('payment_details.paybill.account');
+        $send(['till' => ['number' => '']])->assertJsonValidationErrors(['payment_details.till.number' => 'Enter the till number.']);
+        $send(['phone' => ['number' => '12345']])->assertJsonValidationErrors('payment_details.phone.number');
+        $send(['bank' => ['bank' => 'KCB']])->assertJsonValidationErrors(['payment_details.bank.account_name', 'payment_details.bank.account_number']);
+        $send(['note' => str_repeat('a', 501)])->assertJsonValidationErrors('payment_details.note');
+    }
+
+    public function test_a_caretaker_cannot_change_payment_details(): void
+    {
+        $this->actingAsAdmin('caretaker@rentflow.test');
+        $property = $this->asKims(fn () => Property::firstOrFail());
+        $this->putJson("/api/admin/properties/{$property->id}", ['name' => $property->name, 'payment_details' => ['till' => ['number' => '999999']]])->assertForbidden();
+        $this->assertNull($property->refresh()->payment_details);
+    }
+
     public function test_an_occupied_unit_cannot_be_marked_vacant_by_editing(): void
     {
         $this->actingAsAdmin();
