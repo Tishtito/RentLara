@@ -11,6 +11,7 @@ use App\Models\Unit;
 use App\Services\Leases\LeaseService;
 use App\Services\Ledger\LeaseLedgerService;
 use App\Services\Rates\ChargeRateService;
+use App\Support\UnitOrder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -34,11 +35,9 @@ class UnitService
      */
     public function forProperty(Property $property): Collection
     {
-        $units = $property->units()
+        $units = UnitOrder::sort($property->units()
             ->with(['currentLease.tenant:id,first_name,last_name,phone,email,status', 'activeMeters'])
-            ->orderByRaw('LENGTH(unit_number)')
-            ->orderBy('unit_number')
-            ->get();
+            ->get());
 
         $leases = $units->pluck('currentLease')->filter();
         $balances = $this->ledger->balances($leases);

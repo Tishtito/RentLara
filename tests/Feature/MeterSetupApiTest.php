@@ -45,6 +45,24 @@ class MeterSetupApiTest extends TestCase
             ->assertJsonPath('data.units.1.meters.water', null);
     }
 
+    public function test_units_are_in_natural_order(): void
+    {
+        $this->actingAsAdmin();
+        $this->asKims(function () {
+            foreach (['A10', 'A2', 'A1', 'B1'] as $number) {
+                Unit::factory()->create(['property_id' => $this->property->id, 'unit_number' => $number, 'status' => UnitStatus::Vacant]);
+            }
+        });
+        $expected = ['7-7', '8-1', '8-2', 'A1', 'A2', 'A10', 'B1'];
+
+        $setup = $this->getJson("/api/admin/properties/{$this->property->id}/meter-setup")->assertOk();
+        $this->assertSame($expected, array_column($setup->json('data.units'), 'unit_number'));
+
+        // The units list uses the same order.
+        $units = $this->getJson("/api/admin/properties/{$this->property->id}/units")->assertOk();
+        $this->assertSame($expected, array_column($units->json('data'), 'unit_number'));
+    }
+
     public function test_fit_many_meters_at_once_all_or_nothing(): void
     {
         $this->actingAsAdmin();
