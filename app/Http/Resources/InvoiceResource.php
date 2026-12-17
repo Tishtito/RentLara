@@ -30,6 +30,13 @@ class InvoiceResource extends JsonResource
             'due_date' => $this->due_date?->toDateString(),
             'current_charges' => $this->current_charges,
             'balance_brought_forward' => $this->balance_brought_forward,
+            /**
+             * Arrears added by hand that this bill is the first to carry, with the landlord's note to the tenant
+             * (shown under the arrears line). Empty for most bills.
+             *
+             * @var list<array{amount: string, note: string}>
+             */
+            'arrears_notes' => $this->arrears_notes ?? [],
             'total_due' => $this->total_due,
             'amount_paid' => $this->amount_paid,
             /** Admin only: how much of this bill was excused (tenants just see less to pay). */

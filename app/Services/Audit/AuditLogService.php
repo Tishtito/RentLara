@@ -30,6 +30,8 @@ class AuditLogService
     private const SUMMARIES = [
         'account_billing_settings.submitted' => 'Changed billing settings',
         'admin_password_reset.requested' => 'Asked for a password reset link',
+        'balance_adjustment.submitted' => 'Adjusted a tenant\'s arrears',
+        'balance_adjustment_undo.requested' => 'Undid an arrears adjustment',
         'balance_excusal.submitted' => 'Excused a tenant\'s balance',
         'balance_excusal_undo.requested' => 'Undid an excused balance',
         'billing_run.requested' => 'Ran billing',

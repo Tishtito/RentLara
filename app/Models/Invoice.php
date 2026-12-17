@@ -26,7 +26,7 @@ class Invoice extends Model
     protected $fillable = [
         'account_id', 'lease_id', 'tenant_id', 'unit_id', 'billing_run_id', 'invoice_number',
         'period_start', 'period_end', 'issue_date', 'due_date', 'current_charges',
-        'balance_brought_forward', 'total_due', 'amount_paid', 'status', 'sent_at', 'notes',
+        'balance_brought_forward', 'arrears_notes', 'total_due', 'amount_paid', 'status', 'sent_at', 'notes',
         'billing_key', 'voided_at', 'voided_by', 'void_reason', 'type', 'replaces_invoice_id',
     ];
 
@@ -43,6 +43,7 @@ class Invoice extends Model
             'voided_at' => 'datetime',
             'current_charges' => 'decimal:2',
             'balance_brought_forward' => 'decimal:2',
+            'arrears_notes' => 'array',
             'total_due' => 'decimal:2',
             'amount_paid' => 'decimal:2',
             'amount_excused' => 'decimal:2',
