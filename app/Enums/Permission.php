@@ -26,6 +26,7 @@ enum Permission: string
     case InvoicesView = 'invoices.view';
     case InvoicesManage = 'invoices.manage';
     case BalancesExcuse = 'balances.excuse';
+    case BalancesAdjust = 'balances.adjust';
     case BillingView = 'billing.view';
     case BillingRun = 'billing.run';
 
@@ -55,6 +56,7 @@ enum Permission: string
             self::InvoicesView => 'See bills',
             self::InvoicesManage => 'Resend and void bills',
             self::BalancesExcuse => 'Excuse balances',
+            self::BalancesAdjust => 'Add or take off arrears',
             self::BillingView => 'See billing runs',
             self::BillingRun => 'Run billing',
             self::RatesView => 'See prices',
@@ -74,7 +76,7 @@ enum Permission: string
             self::PropertiesView, self::PropertiesViewAll, self::PropertiesManage => 'Properties',
             self::TenantsView, self::TenantsManage, self::LeasesManage => 'Tenants',
             self::ReadingsView, self::ReadingsRecord => 'Meter readings',
-            self::PaymentsView, self::PaymentsRecord, self::InvoicesView, self::InvoicesManage, self::BalancesExcuse, self::BillingView, self::BillingRun => 'Money',
+            self::PaymentsView, self::PaymentsRecord, self::InvoicesView, self::InvoicesManage, self::BalancesExcuse, self::BalancesAdjust, self::BillingView, self::BillingRun => 'Money',
             self::RatesView, self::RatesManage, self::SettingsBilling, self::WhatsAppManage => 'Settings',
             self::TeamView, self::TeamManage, self::RolesManage => 'Team',
         };

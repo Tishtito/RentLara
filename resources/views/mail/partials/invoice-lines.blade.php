@@ -48,6 +48,11 @@
             <td style="padding:5px 10px; color:{{ $arrears > 0 ? '#b45309' : '#1f6b4a' }};">{{ $arrears > 0 ? 'Arrears brought forward' : 'Credit brought forward' }}</td>
             <td style="padding:5px 10px; text-align:right; white-space:nowrap; color:{{ $arrears > 0 ? '#b45309' : '#1f6b4a' }};">{{ $money($invoice->balance_brought_forward) }}</td>
         </tr>
+        @foreach ($arrears > 0 ? ($invoice->arrears_notes ?? []) : [] as $note)
+            <tr>
+                <td colspan="2" style="padding:0 10px 4px 22px; font-size:12px; color:#777;">Includes {{ $money($note['amount']) }}: {{ $note['note'] }}</td>
+            </tr>
+        @endforeach
     @endif
     <tr>
         <td style="padding:10px 10px 6px; border-top:2px solid #222; font-weight:bold;">Total due</td>

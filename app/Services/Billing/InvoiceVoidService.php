@@ -7,6 +7,7 @@ use App\Enums\InvoiceType;
 use App\Enums\PaymentStatus;
 use App\Events\InvoiceVoided;
 use App\Models\Invoice;
+use App\Services\Ledger\BalanceAdjustmentService;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -19,6 +20,8 @@ use Illuminate\Validation\ValidationException;
  */
 class InvoiceVoidService
 {
+    public function __construct(private BalanceAdjustmentService $adjustments) {}
+
     /** @throws ValidationException already void, paid (partly), or not the lease's latest bill */
     public function void(int $invoiceId, string $reason, ?int $voidedBy): Invoice
     {
@@ -46,6 +49,7 @@ class InvoiceVoidService
                 'voided_by' => $voidedBy,
                 'void_reason' => trim($reason),
             ])->save();
+            $this->adjustments->releaseNotes($invoice);
 
             if ($invoice->type === InvoiceType::MoveIn) {
                 // The deposit can be charged again; the monthly schedule stays as it is. (A corrected

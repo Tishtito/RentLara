@@ -43,6 +43,7 @@ erDiagram
 | `leases` | Tenant ↔ unit occupancy. **Rent per occupied house** lives here (`monthly_rent`), as does `next_billing_date`. |
 | `notification_attempts` | One try at sending a message: where to, sent or failed, and the error as WhatsApp / the mail server gave it (code, HTTP status, details). `internal_error` is for super admins only. |
 | `balance_excusals` | Part or all of a lease's balance written off, with a reason; `undone_at` set = put back. Not a payment: billed and collected don't change. Reduces bills up to `invoice_id` (`invoices.amount_excused`); later bills just carry less arrears. |
+| `balance_adjustments` | Arrears added (+) to or taken off (−) a lease's balance by hand, with a reason (e.g. forgotten at an existing tenant's move-in); `undone_at` set = no longer counts. Bills already sent never change: an addition shows in the next bill's arrears. A reduction (at most what's owed) also lowers what's left on bills up to `invoice_id`, like an excusal (`invoices.amount_excused`). `reason` is private; `bill_note` (additions only) is copied into `invoices.arrears_notes` (JSON `[{amount, note}]`) of the first bill that carries it (`billed_invoice_id`, cleared if that bill is voided). |
 | `lease_charge_exclusions` | A tenant (lease) excused from one charge for bills on billing days `starts_on` … `ends_on` (null = still excused); follows the lease, not the unit. Applied by `ChargeExclusionService::forLeaseBill()`: the first excused bill still has the past month's metered usage if read; after charging again, usage restarts on the following bill. |
 | `lease_rent_changes` | History of rent changes (`old_rent`, `new_rent`, `reason`, `changed_by`), written by `LeaseService::changeRent`. `leases.monthly_rent` is the current rent; old bills keep theirs (items snapshot it). |
 | `meters` / `meter_readings` | Electricity and water meters per unit and their readings each cycle. |
@@ -116,7 +117,7 @@ Balances run per lease, like a statement:
 
 ```
 lease balance = opening_balance + Σ invoices.current_charges (not void) − Σ payments.amount (confirmed)
-                − Σ balance_excusals.amount (not undone)
+                − Σ balance_excusals.amount (not undone) + Σ balance_adjustments.amount (signed, not undone)
 ```
 
 The next invoice snapshots this as its arrears line. A payment carries the `invoice_id` of the bill

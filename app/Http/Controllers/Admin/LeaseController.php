@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Events\Commands\BalanceAdjustmentSubmitted;
+use App\Events\Commands\BalanceAdjustmentUndoRequested;
 use App\Events\Commands\BalanceExcusalSubmitted;
 use App\Events\Commands\BalanceExcusalUndoRequested;
 use App\Events\Commands\LeaseBillRequested;
@@ -11,6 +13,7 @@ use App\Events\Commands\LeaseEndRequested;
 use App\Events\Commands\LeaseRentChangeSubmitted;
 use App\Events\Commands\MoveInSubmitted;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\AdjustBalanceRequest;
 use App\Http\Requests\Admin\ChangeRentRequest;
 use App\Http\Requests\Admin\EndLeaseRequest;
 use App\Http\Requests\Admin\ExcludeChargeRequest;
@@ -222,5 +225,63 @@ class LeaseController extends Controller
         BalanceExcusalUndoRequested::dispatch($lease->id, $excusal, $request->user()->id);
 
         return response()->json(['message' => 'The amount is owed again.'], 202);
+    }
+
+    /**
+     * Arrears adjustments.
+     *
+     * Every amount added to (+) or taken off (−) the tenant's balance by hand, newest first, with who did it and why.
+     * `bill_note` = what the tenant sees on their bill; `billed_invoice` = the bill that showed it (null = not yet).
+     * `undone_at` set = no longer counts.
+     */
+    public function balanceAdjustments(Lease $lease): JsonResponse
+    {
+        Gate::authorize('view', $lease);
+
+        $adjustments = $lease->balanceAdjustments()->with(['createdBy:id,name', 'undoneBy:id,name', 'billedInvoice:id,invoice_number'])->latest('id')->get()->map(fn ($a) => [
+            'id' => $a->id,
+            'amount' => $a->amount,
+            'reason' => $a->reason,
+            'bill_note' => $a->bill_note,
+            'billed_invoice' => $a->billedInvoice ? ['id' => $a->billedInvoice->id, 'invoice_number' => $a->billedInvoice->invoice_number] : null,
+            'created_by' => $a->createdBy?->name,
+            'created_at' => $a->created_at,
+            'undone_by' => $a->undoneBy?->name,
+            'undone_at' => $a->undone_at,
+        ]);
+
+        return response()->json(['data' => $adjustments]);
+    }
+
+    /**
+     * Adjust arrears.
+     *
+     * Adds arrears to (positive `amount`) or takes them off (negative) the tenant's balance, e.g. arrears forgotten or
+     * mistyped when an existing tenant was set up. Old bills never change: an addition shows as arrears on the next
+     * bill; a reduction (at most what's owed) also lowers what's left on bills already sent. Works after moving out
+     * too. The tenant isn't messaged. `bill_note` (additions only) is shown under the arrears on the next bill; `reason`
+     * stays private. 422 for 0 or a reduction of more than is owed.
+     */
+    public function adjustBalance(AdjustBalanceRequest $request, Lease $lease): JsonResponse
+    {
+        Gate::authorize('adjustBalance', $lease);
+
+        BalanceAdjustmentSubmitted::dispatch($lease->id, $request->amount(), (string) $request->input('reason'), $request->user()->id, $request->input('bill_note'));
+
+        return response()->json(['message' => 'Arrears adjusted.'], 202);
+    }
+
+    /**
+     * Undo an arrears adjustment.
+     *
+     * The amount no longer counts on the tenant's balance. Kept in the history.
+     */
+    public function undoBalanceAdjustment(Request $request, Lease $lease, int $adjustment): JsonResponse
+    {
+        Gate::authorize('adjustBalance', $lease);
+
+        BalanceAdjustmentUndoRequested::dispatch($lease->id, $adjustment, $request->user()->id);
+
+        return response()->json(['message' => 'Adjustment undone.'], 202);
     }
 }

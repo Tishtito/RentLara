@@ -10,6 +10,7 @@ use App\Models\Account;
 use App\Models\Invoice;
 use App\Models\Lease;
 use App\Services\Leases\LeaseService;
+use App\Services\Ledger\BalanceAdjustmentService;
 use App\Services\Ledger\LeaseLedgerService;
 use App\Support\Money;
 use Carbon\CarbonImmutable;
@@ -33,6 +34,7 @@ class CreateMoveInInvoice
         private LeaseService $leases,
         private LeaseLedgerService $ledger,
         private InvoiceNumberGenerator $numbers,
+        private BalanceAdjustmentService $adjustments,
     ) {}
 
     /** $issueDate, $dueDate and $replacesId are for a re-made bill (InvoiceRebillService): it keeps the replaced bill's dates. */
@@ -101,6 +103,7 @@ class CreateMoveInInvoice
             foreach ($lines as $sort => $line) {
                 $invoice->items()->create($line + ['sort_order' => $sort]);
             }
+            $this->adjustments->attachNotes($invoice);
 
             $lease->forceFill([
                 'deposit_invoiced_at' => $lease->deposit_invoiced_at ?? now(),
