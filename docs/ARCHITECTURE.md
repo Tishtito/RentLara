@@ -38,7 +38,7 @@ started before the response), the two `GoogleLoginController`s (both) `Portal\In
 tenant in), `Portal\PasswordResetController@store` (a tenant password reset logs the tenant in) and the two
 `PasswordController`s (setting a password from an invite/reset link logs the admin in; changing your own password must update the
 logged-in model so the current session keeps the new password hash). Webhook controllers
-(`WhatsAppWebhookController`) are still entry points: they verify the caller, dispatch an intent
+(`WhatsAppWebhookController`, `SmsWebhookController`) are still entry points: they verify the caller, dispatch an intent
 event and answer 200 the way the provider expects.
 They're listed in `ArchitectureTest::SYNC_CONTROLLERS`; keep that list short.
 
@@ -63,6 +63,9 @@ Intent listeners run **synchronously** by default, so a `ValidationException` th
 | `WhatsAppConnectionSubmitted` | `HandleWhatsAppConnectionSubmitted` → `WhatsAppConnectionService::connect()` |
 | `WhatsAppDisconnectRequested` | `HandleWhatsAppDisconnectRequested` → `WhatsAppConnectionService::disconnect()` |
 | `WhatsAppStatusesReceived` | `HandleWhatsAppStatusesReceived` (queued) → `NotificationDeliveryService::applyWhatsAppStatus()` |
+| `SmsConnectionSubmitted` | `HandleSmsConnectionSubmitted` → `SmsConnectionService::connect()` |
+| `SmsDisconnectRequested` | `HandleSmsDisconnectRequested` → `SmsConnectionService::disconnect()` |
+| `SmsStatusesReceived` | `HandleSmsStatusesReceived` (queued) → `NotificationDeliveryService::applySmsStatus()` |
 
 | Fact | Dispatched by | Listeners |
 |---|---|---|
@@ -70,15 +73,16 @@ Intent listeners run **synchronously** by default, so a `ValidationException` th
 | `InvoiceIssued` | `BillingService` | `QueueInvoiceNotifications` (queued) |
 | `NotificationQueued` | `InvoiceNotificationService` | `DeliverNotification` (queued, 3 tries) |
 | `NotificationSent` | `NotificationSender` | — |
-| `NotificationDelivered` | `NotificationDeliveryService` (WhatsApp webhook) | — |
+| `NotificationDelivered` | `NotificationDeliveryService` (WhatsApp / SMS webhooks) | — |
 | `WhatsAppConnected` / `WhatsAppDisconnected` | `WhatsAppConnectionService` | — |
-| `NotificationFailed` | `DeliverNotification::failed()`, `NotificationSender` (permanent errors), WhatsApp webhook | — |
+| `SmsConnected` / `SmsDisconnected` | `SmsConnectionService` | — |
+| `NotificationFailed` | `DeliverNotification::failed()`, `NotificationSender` (permanent errors), WhatsApp / SMS webhooks | — |
 | `InvoicePaymentStatusChanged` | `LeaseLedgerService` | — |
 | `LeaseBillingSkipped` | `BillingService` | — |
 | `BillingRunCompleted` | `BillingService` | — |
 | `ChargeRateChanged` | `ChargeRateService` | — |
 | `MeterReadingRecorded` | `MeterReadingService` | — |
-| `TenantInvitationIssued` | `TenantAuthTokenService` | — (invitation SMS/email next) |
+| `TenantInvitationIssued` | `TenantAuthTokenService` | `SendTenantInvitation` (email), `QueueTenantInvitationMessages` (WhatsApp / SMS) |
 
 `php artisan event:list` shows the live wiring.
 
@@ -105,7 +109,7 @@ Intent listeners run **synchronously** by default, so a `ValidationException` th
 | `Platform\PlatformOverview` | Platform dashboard totals and what needs attention. |
 | `Platform\AccountProvisioningService` | Create an account (owner invited), suspend / close / reactivate (revokes tokens). |
 | `Platform\PlatformBilling` | Billing runs across accounts, a run's skipped leases. |
-| `Platform\PlatformMessaging` | Messages across accounts, stats, resend failed, WhatsApp numbers. |
+| `Platform\PlatformMessaging` | Messages across accounts, stats, resend failed, WhatsApp numbers, SMS accounts. |
 | `Platform\PlatformAdminService` | Invite / suspend / remove platform admins (one always stays active). |
 | `Audit\AuditLogService` | The activity log: record intents and logins (secrets redacted), search. |
 
@@ -124,17 +128,21 @@ event is logged automatically; add a sentence for it to `AuditLogService::SUMMAR
 | `WhatsApp\WhatsAppBillSender` | The bill on WhatsApp: PDF header + 7 template variables. |
 | `WhatsApp\WhatsAppConnectionService` | Connect / disconnect a landlord's own number (checked with Meta). |
 | `WhatsApp\WhatsAppWebhookService` | Webhook verify token, signature, statuses. |
+| `Sms\AfricasTalkingClient` | Africa's Talking calls (balance = credential check, send one SMS → id + cost). |
+| `Sms\SmsMessages` | The words of every SMS (bill, receipt, invitation), GSM-7 only. |
+| `Sms\SmsSender` | One delivery by SMS. |
+| `Sms\SmsConnectionService` | Connect / disconnect a landlord's own Africa's Talking account; delivery-report token. |
 
 ## Bill emails
 
 `InvoiceIssued` → `QueueInvoiceNotifications` → `InvoiceNotificationService::queueFor()` creates one
 `notification_deliveries` row per channel the tenant wants (`tenants.notification_channels`, else the
-landlord's default) that has a sender (email today; SMS / WhatsApp later). A channel that already has a
+landlord's default) that has a sender (email, WhatsApp, SMS). A channel that already has a
 row for that bill is skipped, so retries never double-send. A tenant with no email gets a `failed` row
-explaining why. WhatsApp is only queued when the landlord has an active connection
-(`docs/WHATSAPP.md`). Each row → `NotificationQueued` → `DeliverNotification` → `NotificationSender` sends
-`App\Mail\InvoiceIssuedMail` (HTML + PDF from `InvoicePdf`) or the WhatsApp template
-(`WhatsAppBillSender`). Errors implementing `PermanentDeliveryFailure` are recorded as failed without a
+explaining why. WhatsApp / SMS are only queued when the landlord has an active connection
+(`docs/WHATSAPP.md`, `docs/SMS.md`). Each row → `NotificationQueued` → `DeliverNotification` → `NotificationSender` sends
+`App\Mail\InvoiceIssuedMail` (HTML + PDF from `InvoicePdf`) the WhatsApp template
+(`WhatsAppBillSender`) or an SMS (`SmsSender`, text from `SmsMessages`). Errors implementing `PermanentDeliveryFailure` are recorded as failed without a
 queue retry. Queued listeners set the account context
 from the model's `account_id`; events must not carry loaded relations (they're reloaded with scopes).
 

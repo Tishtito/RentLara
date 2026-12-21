@@ -6,7 +6,6 @@ use App\Enums\NotificationChannel;
 use App\Events\NotificationQueued;
 use App\Models\Invoice;
 use App\Models\NotificationDelivery;
-use App\Services\WhatsApp\WhatsAppConnectionService;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -22,7 +21,6 @@ class InvoiceNotificationService
 
     public function __construct(
         private NotificationChannels $channels,
-        private WhatsAppConnectionService $whatsapp,
     ) {}
 
     /**
@@ -76,7 +74,7 @@ class InvoiceNotificationService
     /**
      * Send a bill again (landlord's "Resend"), on the given channels or the tenant's usual ones.
      *
-     * @param  list<string>|null  $channels  email / whatsapp
+     * @param  list<string>|null  $channels  email / whatsapp / sms
      * @return list<NotificationDelivery>
      *
      * @throws ValidationException void bill, a channel that can't be used, or nowhere to send it
@@ -93,17 +91,17 @@ class InvoiceNotificationService
             : array_map(fn (string $c) => NotificationChannel::from($c), array_values(array_unique($channels)));
 
         foreach ($wanted as $channel) {
-            if ($channel === NotificationChannel::WhatsApp && ! $this->whatsapp->isActive()) {
-                throw ValidationException::withMessages(['channels' => 'Connect your WhatsApp number first (Settings → WhatsApp).']);
-            }
             if (! in_array($channel, NotificationChannels::SUPPORTED, true)) {
                 throw ValidationException::withMessages(['channels' => "Bills can't be sent by {$channel->value} yet."]);
+            }
+            if (! $this->channels->isConnected($channel)) {
+                throw ValidationException::withMessages(['channels' => $this->channels->unavailableReason($channel)]);
             }
         }
 
         $targets = [];
         foreach ($wanted as $channel) {
-            $recipient = $channel === NotificationChannel::Email ? $tenant->email : $tenant->routeNotificationForWhatsapp();
+            $recipient = NotificationChannels::recipient($tenant, $channel);
             if (! $recipient) {
                 throw ValidationException::withMessages(['channels' => $channel === NotificationChannel::Email ? 'This tenant has no email address.' : 'This tenant has no phone number.']);
             }

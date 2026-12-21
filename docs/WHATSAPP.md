@@ -214,3 +214,22 @@ Per-landlord credentials are in the `whatsapp_connections` table (token and app 
 | `app/Http/Controllers/Admin/WhatsAppConnectionController.php` | `GET/PUT/DELETE /api/admin/whatsapp` |
 | `app/Http/Controllers/WhatsAppWebhookController.php` | `GET/POST /api/webhooks/whatsapp/{slug}` |
 | `tests/Feature/WhatsApp*Test.php` | Meta faked with `Http::fake` |
+
+## Rentflow's default accounts, the landlord's switch and Rentflow's lock
+
+Super admins set up **Rentflow's default WhatsApp number and Africa's Talking account** (Platform → Messaging → Default
+accounts; `GET|PUT|DELETE /api/platform/messaging-defaults/{whatsapp|sms}`, same fields as a landlord's own, checked the same way).
+What a landlord sends from is decided only in `App\Services\Messaging\Senders`, per channel:
+
+1. turned off by Rentflow for that landlord (`PATCH /api/platform/accounts/{id}/messaging {channel, enabled}`,
+   `accounts.*_blocked_at`) → nothing, and the landlord can't turn it back on (422);
+2. turned off by the landlord (`PATCH /api/admin/{whatsapp|sms}/status {enabled}`, `accounts.*_enabled`) → nothing;
+3. the landlord's own account, active → theirs;
+4. Rentflow's default, active → Rentflow's (Rentflow pays: `sent_messages.via_default`, "via Rentflow" on the usage page);
+5. otherwise nothing (email only).
+
+`GET /api/admin/{whatsapp|sms}` returns `data` (the landlord's own, or null) plus `using` (own / default / off / blocked / null),
+`enabled`, `blocked` and `default` (Rentflow's number or sender, never secrets). Disconnecting their own = back to Rentflow's.
+Rentflow's default webhooks: WhatsApp `GET|POST /api/webhooks/platform/whatsapp` (verify token / app secret of the default Meta
+app) and SMS `POST /api/webhooks/platform/sms/{token}`; each status is applied to the landlord whose message it is
+(`DefaultSenderWebhooks::byAccount`).

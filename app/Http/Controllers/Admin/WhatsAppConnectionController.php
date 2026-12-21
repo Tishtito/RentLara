@@ -2,35 +2,59 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Enums\NotificationChannel;
+use App\Events\Commands\MessagingChannelToggleRequested;
 use App\Events\Commands\WhatsAppConnectionSubmitted;
 use App\Events\Commands\WhatsAppDisconnectRequested;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreWhatsAppConnectionRequest;
 use App\Http\Resources\WhatsAppConnectionResource;
 use App\Models\WhatsAppConnection;
+use App\Services\Messaging\Senders;
 use App\Services\WhatsApp\WhatsAppConnectionService;
 use App\Support\CurrentAccount;
 use Dedoc\Scramble\Attributes\Group;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 
 #[Group('WhatsApp', weight: 4)]
 class WhatsAppConnectionController extends Controller
 {
     /**
-     * Show the WhatsApp connection.
+     * Show the WhatsApp setup.
      *
-     * The landlord's WhatsApp Business number used to send bills, and the webhook URL and verify
-     * token to paste into the Meta app (WhatsApp → Configuration → Webhook, field `messages`).
-     * 404 when WhatsApp isn't connected yet.
+     * `data` = the landlord's own WhatsApp Business number (null if none) with the webhook URL and verify token to paste
+     * into the Meta app. `using` says what tenants get messages from: `own`, `default` (Rentflow's number, shown in
+     * `default`), `off` (turned off by the landlord), `blocked` (turned off by Rentflow) or null (nothing set up).
      */
-    public function show(WhatsAppConnectionService $connections): WhatsAppConnectionResource
+    public function show(WhatsAppConnectionService $connections, Senders $senders): JsonResponse
     {
         Gate::authorize('view', WhatsAppConnection::class);
 
-        $connection = $connections->current() ?? abort(404, 'WhatsApp is not connected.');
+        $own = $connections->current();
 
-        return new WhatsAppConnectionResource($connection);
+        return response()->json([
+            'data' => $own ? new WhatsAppConnectionResource($own) : null,
+            ...$senders->status(NotificationChannel::WhatsApp),
+        ]);
+    }
+
+    /**
+     * Turn WhatsApp on or off.
+     *
+     * Off = no WhatsApp messages to tenants at all (neither your own number nor Rentflow's). 422 when Rentflow has turned
+     * WhatsApp off for this account.
+     */
+    public function status(Request $request, CurrentAccount $context): JsonResponse
+    {
+        Gate::authorize('update', WhatsAppConnection::class);
+        $request->validate(['enabled' => ['required', 'boolean']]);
+        abort_unless($context->has(), 422, 'Choose an account with the X-Account-Id header.');
+
+        MessagingChannelToggleRequested::dispatch($context->id(), NotificationChannel::WhatsApp, $request->boolean('enabled'));
+
+        return response()->json(['message' => $request->boolean('enabled') ? 'WhatsApp turned on.' : 'WhatsApp turned off.'], 202);
     }
 
     /**
@@ -53,10 +77,10 @@ class WhatsAppConnectionController extends Controller
     }
 
     /**
-     * Disconnect WhatsApp.
+     * Disconnect your own WhatsApp number.
      *
-     * Stops sending bills on WhatsApp; email continues. The credentials are kept so it can be
-     * switched back on by connecting again.
+     * Stops sending from your own number: tenants then get WhatsApp from Rentflow's default number, if there is one.
+     * The credentials are kept so it can be switched back on by connecting again.
      */
     public function destroy(CurrentAccount $context): JsonResponse
     {

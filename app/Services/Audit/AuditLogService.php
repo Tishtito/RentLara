@@ -21,10 +21,10 @@ use Illuminate\Support\Str;
 class AuditLogService
 {
     /** Intent events not worth logging (machine traffic). */
-    private const SKIP = ['WhatsAppStatusesReceived'];
+    private const SKIP = ['WhatsAppStatusesReceived', 'SmsStatusesReceived'];
 
-    /** Keys whose values never reach the log (matched case-insensitively, camelCase or snake_case). */
-    private const SECRET = '/password|token|secret/i';
+    /** Keys whose values never reach the log (matched case-insensitively, camelCase or snake_case: apiKey, api_key). */
+    private const SECRET = '/password|token|secret|api_?key/i';
 
     /** Readable sentence per action; anything missing gets a generic one. */
     private const SUMMARIES = [
@@ -69,6 +69,10 @@ class AuditLogService
         'tenant_password_set.submitted' => 'Set a tenant\'s password',
         'tenant_update.submitted' => 'Edited a tenant',
         'unit.submitted' => 'Saved a unit',
+        'sms_connection.submitted' => 'Connected SMS (Africa\'s Talking)',
+        'messaging_channel_toggle.requested' => 'Turned WhatsApp / SMS on or off',
+        'account_messaging_block.requested' => 'Turned WhatsApp / SMS on or off for a landlord',
+        'sms_disconnect.requested' => 'Disconnected SMS',
         'whats_app_connection.submitted' => 'Connected WhatsApp',
         'whats_app_disconnect.requested' => 'Disconnected WhatsApp',
         'account_creation.submitted' => 'Created a landlord account',

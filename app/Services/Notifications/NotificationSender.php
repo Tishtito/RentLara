@@ -10,7 +10,9 @@ use App\Mail\PaymentReceiptMail;
 use App\Models\Invoice;
 use App\Models\NotificationDelivery;
 use App\Models\Payment;
+use App\Services\Messaging\Senders;
 use App\Services\Payments\ReceiptPdf;
+use App\Services\Sms\SmsSender;
 use App\Services\WhatsApp\WhatsAppBillSender;
 use App\Services\WhatsApp\WhatsAppInvitationSender;
 use App\Services\WhatsApp\WhatsAppReceiptSender;
@@ -22,7 +24,7 @@ use Throwable;
 /**
  * Sends one notification_deliveries row on its channel and records the outcome.
  * Failures are recorded and rethrown so the queue can retry them, except permanent ones
- * (PermanentDeliveryFailure: not on WhatsApp, template missing…), which no retry would fix.
+ * (PermanentDeliveryFailure: not on WhatsApp, template missing, bad SMS number…), which no retry would fix.
  */
 class NotificationSender
 {
@@ -31,6 +33,8 @@ class NotificationSender
         private WhatsAppBillSender $whatsapp,
         private WhatsAppInvitationSender $whatsappInvitation,
         private WhatsAppReceiptSender $whatsappReceipt,
+        private SmsSender $sms,
+        private Senders $senders,
     ) {}
 
     public function send(NotificationDelivery $delivery): void
@@ -39,11 +43,20 @@ class NotificationSender
             return;
         }
 
+        $cost = null;
+        // Sent through Rentflow's default number / account (Rentflow pays), for the usage page.
+        $viaDefault = $delivery->channel !== NotificationChannel::Email && $this->senders->usesDefault($delivery->channel);
+
         try {
             [$provider, $messageId] = match ($delivery->channel) {
                 NotificationChannel::Email => [$this->sendEmail($delivery), null],
                 NotificationChannel::WhatsApp => ['whatsapp', $this->sendWhatsApp($delivery)],
-                default => throw new LogicException("Sending by {$delivery->channel->value} is not supported yet."),
+                NotificationChannel::Sms => (function () use ($delivery, &$cost) {
+                    $sent = $this->sms->send($delivery);
+                    $cost = $sent['cost'] === null ? null : ['cost' => $sent['cost'], 'currency' => $sent['currency']];
+
+                    return ['africastalking', $sent['id']];
+                })(),
             };
         } catch (Throwable $e) {
             $this->deliveries->markFailed($delivery, DeliveryError::from($e));
@@ -57,7 +70,7 @@ class NotificationSender
             throw $e;
         }
 
-        $this->deliveries->markSent($delivery, $provider, $messageId);
+        $this->deliveries->markSent($delivery, $provider, $messageId, $cost, $viaDefault);
         $this->markNotifiableSent($delivery);
 
         NotificationSent::dispatch($delivery);

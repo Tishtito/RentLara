@@ -3,11 +3,13 @@
 namespace App\Services\Platform;
 
 use App\Enums\LeaseStatus;
+use App\Enums\NotificationChannel;
 use App\Enums\SystemRole;
 use App\Models\Account;
 use App\Models\SubscriptionChange;
 use App\Models\SubscriptionNotice;
 use App\Services\Audit\AuditLogService;
+use App\Services\Messaging\Senders;
 use App\Services\Subscriptions\SubscriptionNotices;
 use App\Services\Subscriptions\SubscriptionService;
 use App\Services\Subscriptions\SubscriptionState;
@@ -26,6 +28,7 @@ class PlatformAccounts
         private SubscriptionService $subscriptions,
         private SubscriptionNotices $notices,
         private CurrentAccount $context,
+        private Senders $senders,
     ) {}
 
     /**
@@ -132,6 +135,11 @@ class PlatformAccounts
                 ->map(fn ($r) => ['channel' => $r->channel, 'status' => $r->status, 'count' => (int) $r->n])->values(),
             'subscription' => $this->subscription($a->id),
             'whatsapp' => $whatsapp ? (array) $whatsapp : null,
+            /** Per channel: what the landlord sends from (own / default / off / blocked / null), their switch, Rentflow's lock. */
+            'messaging' => $this->context->actingAs($a->id, fn () => [
+                'whatsapp' => $this->senders->status(NotificationChannel::WhatsApp),
+                'sms' => $this->senders->status(NotificationChannel::Sms),
+            ]),
             'activity' => $this->audit->latest($a->id, 20),
         ];
     }

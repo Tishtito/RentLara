@@ -3,6 +3,7 @@
 namespace App\Services\Notifications;
 
 use App\Enums\NotificationChannel;
+use App\Services\Sms\SmsApiException;
 use App\Services\WhatsApp\WhatsAppApiException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Str;
@@ -11,7 +12,7 @@ use Symfony\Component\Mime\Exception\RfcComplianceException;
 use Throwable;
 
 /**
- * Why a message wasn't sent: who refused it (WhatsApp, the mail server or Rentflow itself), in their words. Landlords
+ * Why a message wasn't sent: who refused it (WhatsApp, Africa's Talking, the mail server or Rentflow itself), in their words. Landlords
  * see it, so it never holds our mail login or server (shared by every landlord) or an access token; unexpected
  * Rentflow errors become a general message, with the real one in $internal (super admins).
  */
@@ -41,6 +42,8 @@ final class DeliveryError
             // No answer from Meta behind it: our own check (not connected, invitation link expired).
             $e instanceof WhatsAppApiException && $e->httpStatus === 0 => new self('rentflow', $e->getMessage()),
             $e instanceof WhatsAppApiException => new self('whatsapp', self::redact($e->getMessage()), self::code($e->metaCode), $e->httpStatus, self::metaDetails($e->error)),
+            $e instanceof SmsApiException && $e->httpStatus === 0 => new self('rentflow', $e->getMessage()),
+            $e instanceof SmsApiException => new self('sms', self::redact($e->getMessage()), self::code($e->statusCode), $e->httpStatus),
             $e instanceof ConnectionException => new self('whatsapp', self::redact(preg_replace('~ for https?://\S+~', '', $e->getMessage()))),
             $e instanceof TransportExceptionInterface => new self('email', self::redact($e->getMessage()), self::smtpCode($e->getMessage())),
             $e instanceof RfcComplianceException => new self('rentflow', self::redact($e->getMessage())),
@@ -56,6 +59,14 @@ final class DeliveryError
         return new self('whatsapp', self::redact('WhatsApp error '.($error['code'] ?? '?').": {$detail}"), self::code($error['code'] ?? null), details: self::metaDetails($error));
     }
 
+    /** A failed delivery report from Africa's Talking (accepted at first, refused by the network later). */
+    public static function fromSmsReport(string $status, ?string $failureReason): self
+    {
+        $reason = $failureReason ? preg_replace('/(?<!^)([A-Z])/', ' $1', $failureReason) : $status;
+
+        return new self('sms', self::redact("Africa's Talking: SMS {$status} ({$reason})"), $failureReason ?: null);
+    }
+
     /** From the one line kept on deliveries that failed before attempts were recorded. */
     public static function fromStored(string $error, NotificationChannel $channel): self
     {
@@ -63,6 +74,7 @@ final class DeliveryError
 
         return match (true) {
             preg_match('/^WhatsApp error (\d+)/', $error, $m) === 1 => new self('whatsapp', $message, $m[1]),
+            preg_match('/^Africa\'s Talking error (\d+)?/', $error, $m) === 1 => new self('sms', $message, $m[1] ?? null),
             $channel === NotificationChannel::Email && preg_match('/SMTP|response code|host "|server/i', $error) === 1 => new self('email', $message, self::smtpCode($error)),
             default => new self('rentflow', $message),
         };

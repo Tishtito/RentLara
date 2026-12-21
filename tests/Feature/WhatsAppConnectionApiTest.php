@@ -34,7 +34,7 @@ class WhatsAppConnectionApiTest extends TestCase
 
     public function test_landlord_connects_their_number_and_gets_webhook_details(): void
     {
-        $this->getJson('/api/admin/whatsapp')->assertNotFound();
+        $this->getJson('/api/admin/whatsapp')->assertOk()->assertJsonPath('data', null)->assertJsonPath('using', null);
         $this->fakeWhatsApp();
 
         $this->putJson('/api/admin/whatsapp', self::CREDENTIALS)->assertAccepted();

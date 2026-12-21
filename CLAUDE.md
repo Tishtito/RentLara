@@ -146,8 +146,8 @@ rent 20 Oct – 4 Nov (16 of 30 days) 8,000 = **23,000**.
   reading, else the move-in reading (on/before lease start), else the meter's initial reading; so a first bill never charges
   usage from before move-in, and a lease without a newer reading is skipped.
 - **Tenant invitations:** `TenantInvitationService` issues the link → `TenantInvitationIssued` → queued `SendTenantInvitation`
-  → `TenantInvitationMail` (`{PORTAL_URL}/invite/{token}`, 72 h), and queued `QueueTenantInvitationWhatsApp` →
-  `TenantInvitationNotificationService` → delivery `tenant_invitation` → `WhatsAppInvitationSender` (template
+  → `TenantInvitationMail` (`{PORTAL_URL}/invite/{token}`, 72 h), and queued `QueueTenantInvitationMessages` →
+  `TenantInvitationNotificationService::queuePhone` → delivery `tenant_invitation` → `WhatsAppInvitationSender` / `SmsSender` (template
   `rentflow_tenant_invitation`, link button; raw token encrypted in `notification_deliveries.payload`; a used/expired link is
   never sent). App links: `TENANT_APP_ANDROID_URL|IOS_URL` (`App\Support\TenantAppLinks`). Email is still required to invite.
   Portal: `GET|POST /api/portal/invitations/{token}` sets the password and logs in (session, or token with `device_name`).
@@ -257,18 +257,33 @@ rent 20 Oct – 4 Nov (16 of 30 days) 8,000 = **23,000**.
 - **Send alerts:** send actions return `messages` in their 202 (`Services\Notifications\MessagePlan`: per channel `to`, or
   `sending: false` + `note`; resend-all gives `count`): tenant invitation, move-in, bill resend, payment (receipt), platform
   retry / retry-failed. The admin app shows them with `MessagesNotice` (`@rentflow/ui`). Tests: `SendAlertsTest`.
+- **SMS (Africa's Talking)** from each landlord's OWN AT account (`docs/SMS.md`): `PUT|GET|DELETE /api/admin/sms` (`sms.manage`,
+  `SmsConnectionService`, key encrypted, checked with AT's balance call; username `sandbox` = AT sandbox). SMS is a normal channel
+  (`NotificationChannels::SUPPORTED`, default channels email + WhatsApp + SMS, only sent once connected): bills, receipts and invitations
+  (`TenantInvitationNotificationService::queuePhone`, listener `QueueTenantInvitationMessages`) → `NotificationSender` → `SmsSender`
+  (texts only in `Sms\SmsMessages`, GSM-7; bill = amount, due, `PaymentInstructions::short`, portal link). AT codes 401–406 = permanent.
+  Delivery reports `POST /api/webhooks/sms/{slug}/{token}` → `applySmsStatus`. `sent_messages.cost/currency` = what AT charged;
+  `platform/message-usage` returns `sms` + `sms_cost` (KES), `GET platform/sms-connections`. AT is always `Http::fake`d (`FakesSms`).
+  Tests: `SmsConnectionApiTest`, `SmsMessagingTest`, `SmsWebhookTest`, `MessageUsageTest`.
+- **Rentflow default WhatsApp / SMS + on/off:** super admins set Rentflow's own number / AT account (`platform_whatsapp_connections`,
+  `platform_sms_connections`; `GET|PUT|DELETE platform/messaging-defaults/{whatsapp|sms}`, same intents as landlords with `accountId` null).
+  ONE rule in `Services\Messaging\Senders`: blocked by Rentflow (`accounts.*_blocked_at`, `PATCH platform/accounts/{id}/messaging`) → none,
+  landlord can't re-enable (422) · turned off by the landlord (`accounts.*_enabled`, `PATCH admin/{whatsapp|sms}/status`) → none · own active →
+  own · default active → Rentflow's · else none. `WhatsApp|SmsConnectionService::activeOrFail/isActive` go through it, so every sender, plan and
+  failed-message check follows. `GET admin/{whatsapp|sms}` = `{data: own|null, using, enabled, blocked, default}`. `sent_messages.via_default` →
+  usage `*_via_rentflow` + `sms_cost_via_rentflow`, `*_using`. Default webhooks `webhooks/platform/whatsapp`, `webhooks/platform/sms/{token}`
+  (`DefaultSenderWebhooks::byAccount`). Admin UI: Settings → WhatsApp/SMS "How tenants get…" card; platform: Messaging → Default accounts,
+  account page "sends from" + Turn off/on. Tests: `MessagingDefaultsTest`.
 - **CI/CD:** `.github/workflows/dev.yml` (here and in `../frontend`): PRs into `dev` run Pint + tests; a merge into `dev`
   deploys with `deploy/deploy.sh` (secret `DEPLOY_SSH_KEY`, host key in `deploy/known_hosts`; `deploy/README.md`). Server PHP is 8.4
   (`php8.4`; `/usr/bin/php` there is 8.3).
 
 ## Next steps (in order)
 
-1. **More notifications** — SMS (Africa's Talking) sender; bills, receipts and tenant invitations by SMS
-   (email + WhatsApp are done).
-2. **Admin API gaps** — bills list + void, reading photos.
-3. **Tenant portal extras** — profile edit (bills, payments, home and passwords are done).
-4. **M-Pesa** — STK push / C2B callbacks dispatching `PaymentSubmitted`.
-5. Frontend screens for each new API (`../frontend`, designed screens show "Coming soon" until wired).
+1. **Admin API gaps** — bills list + void, reading photos.
+2. **Tenant portal extras** — profile edit (bills, payments, home and passwords are done).
+3. **M-Pesa** — STK push / C2B callbacks dispatching `PaymentSubmitted`.
+4. Frontend screens for each new API (`../frontend`, designed screens show "Coming soon" until wired).
 
 <laravel-boost-guidelines>
 # Laravel Application

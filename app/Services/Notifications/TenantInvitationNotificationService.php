@@ -7,54 +7,67 @@ use App\Events\NotificationQueued;
 use App\Models\NotificationDelivery;
 use App\Models\TenantAuthToken;
 use App\Services\Tenants\TenantService;
-use App\Services\WhatsApp\WhatsAppConnectionService;
 
 /**
- * Tenant portal invitations on WhatsApp (the email is sent by SendTenantInvitation).
- * Records a notification_deliveries row; NotificationSender sends it.
+ * Tenant portal invitations on WhatsApp and SMS (the email is sent by SendTenantInvitation).
+ * Records one notification_deliveries row per channel; NotificationSender sends it.
  */
 class TenantInvitationNotificationService
 {
     public const TYPE_TENANT_INVITATION = 'tenant_invitation';
 
+    /** The channels an invitation goes out on besides email. */
+    public const PHONE_CHANNELS = [NotificationChannel::WhatsApp, NotificationChannel::Sms];
+
     public function __construct(
         private TenantService $tenants,
-        private WhatsAppConnectionService $whatsapp,
+        private NotificationChannels $channels,
     ) {}
 
     /**
-     * Queue the invitation on WhatsApp when the landlord's number is connected and the tenant gets
-     * WhatsApp messages. The raw token is kept (encrypted) on the delivery for the link button.
+     * Queue the invitation on each phone channel the landlord has connected and the tenant gets messages on.
+     * The raw token is kept (encrypted) on the delivery for the link.
+     *
+     * @return list<NotificationDelivery>
      */
-    public function queueWhatsApp(TenantAuthToken $token, string $rawToken): ?NotificationDelivery
+    public function queuePhone(TenantAuthToken $token, string $rawToken): array
     {
         $tenant = $token->tenant()->first();
 
-        if (! $tenant
-            || ! $this->whatsapp->isActive()
-            || ! in_array(NotificationChannel::WhatsApp->value, $this->tenants->notificationChannels($tenant), true)) {
-            return null;
+        if (! $tenant) {
+            return [];
         }
 
-        $recipient = $tenant->routeNotificationForWhatsapp();
+        $preferred = $this->tenants->notificationChannels($tenant);
+        $created = [];
 
-        $delivery = NotificationDelivery::create([
-            'account_id' => $token->account_id,
-            'tenant_id' => $tenant->id,
-            'notifiable_type' => $token->getMorphClass(),
-            'notifiable_id' => $token->id,
-            'type' => self::TYPE_TENANT_INVITATION,
-            'channel' => NotificationChannel::WhatsApp,
-            'recipient' => $recipient ?: '',
-            'payload' => ['token' => $rawToken],
-            'status' => $recipient ? 'queued' : 'failed',
-            'error' => $recipient ? null : 'Tenant has no phone number.',
-        ]);
+        foreach (self::PHONE_CHANNELS as $channel) {
+            if (! in_array($channel->value, $preferred, true) || ! $this->channels->isConnected($channel)) {
+                continue;
+            }
 
-        if ($recipient) {
-            NotificationQueued::dispatch($delivery);
+            $recipient = NotificationChannels::recipient($tenant, $channel);
+
+            $delivery = NotificationDelivery::create([
+                'account_id' => $token->account_id,
+                'tenant_id' => $tenant->id,
+                'notifiable_type' => $token->getMorphClass(),
+                'notifiable_id' => $token->id,
+                'type' => self::TYPE_TENANT_INVITATION,
+                'channel' => $channel,
+                'recipient' => $recipient ?: '',
+                'payload' => ['token' => $rawToken],
+                'status' => $recipient ? 'queued' : 'failed',
+                'error' => $recipient ? null : NotificationChannels::missingRecipient($channel),
+            ]);
+
+            if ($recipient) {
+                NotificationQueued::dispatch($delivery);
+            }
+
+            $created[] = $delivery;
         }
 
-        return $delivery;
+        return $created;
     }
 }

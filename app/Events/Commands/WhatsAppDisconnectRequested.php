@@ -9,5 +9,6 @@ class WhatsAppDisconnectRequested
 {
     use Dispatchable;
 
-    public function __construct(public readonly int $accountId) {}
+    /** @param  int|null  $accountId  null = Rentflow's default number */
+    public function __construct(public readonly ?int $accountId) {}
 }

@@ -31,7 +31,11 @@ class NotificationDeliveryService
         return $this->failed()->where('recipient', '!=', '');
     }
 
-    public function markSent(NotificationDelivery $delivery, string $provider, ?string $providerMessageId = null): void
+    /**
+     * @param  array{cost: string, currency: ?string}|null  $cost  what the provider charged (SMS), for the usage page
+     * @param  bool  $viaDefault  sent through Rentflow's default number / account
+     */
+    public function markSent(NotificationDelivery $delivery, string $provider, ?string $providerMessageId = null, ?array $cost = null, bool $viaDefault = false): void
     {
         $delivery->forceFill([
             'status' => 'sent',
@@ -43,7 +47,7 @@ class NotificationDeliveryService
         ])->save();
 
         $this->recordAttempt($delivery);
-        $this->sentMessages->recordDelivery($delivery);
+        $this->sentMessages->recordDelivery($delivery, $cost, $viaDefault);
     }
 
     public function markFailed(NotificationDelivery $delivery, DeliveryError $error): void
@@ -76,6 +80,55 @@ class NotificationDeliveryService
     public function markDelivered(NotificationDelivery $delivery): void
     {
         $delivery->forceFill(['status' => 'delivered', 'delivered_at' => now()])->save();
+    }
+
+    /**
+     * Apply one Africa's Talking delivery report (current account only): Success → delivered; Failed / Rejected →
+     * failed with AT's reason; Sent / Submitted / Buffered → sent. Never moves a delivery backwards.
+     *
+     * @param  array{id: string, status: string, failureReason?: ?string}  $report
+     */
+    public function applySmsStatus(array $report): void
+    {
+        $this->sentMessages->applySmsStatus($report);
+
+        $delivery = NotificationDelivery::query()
+            ->where('channel', NotificationChannel::Sms)
+            ->where('provider_message_id', $report['id'] ?? '')
+            ->first();
+
+        if (! $delivery) {
+            return;
+        }
+
+        $new = self::smsStatus($report['status'] ?? null);
+
+        if (! $new || self::RANK[$new] <= self::RANK[$delivery->status]) {
+            return;
+        }
+
+        if ($new === 'delivered') {
+            $this->markDelivered($delivery);
+            NotificationDelivered::dispatch($delivery);
+        } elseif ($new === 'failed') {
+            $error = DeliveryError::fromSmsReport((string) $report['status'], $report['failureReason'] ?? null);
+            $delivery->forceFill(['status' => 'failed', 'error' => $error->message])->save();
+            $this->recordAttempt($delivery, $error);
+            NotificationFailed::dispatch($delivery);
+        } else {
+            $delivery->forceFill(['status' => 'sent'])->save();
+        }
+    }
+
+    /** Africa's Talking's report status → ours (null = unknown). */
+    public static function smsStatus(?string $status): ?string
+    {
+        return match ($status) {
+            'Success' => 'delivered',
+            'Failed', 'Rejected' => 'failed',
+            'Sent', 'Submitted', 'Buffered' => 'sent',
+            default => null,
+        };
     }
 
     /**

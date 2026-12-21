@@ -12,9 +12,9 @@ use App\Models\NotificationDelivery;
 use App\Models\Payment;
 use App\Models\TenantAuthToken;
 use App\Models\User;
+use App\Services\Messaging\Senders;
 use App\Services\Properties\Visibility;
 use App\Services\Tenants\TenantAuthTokenService;
-use App\Services\WhatsApp\WhatsAppConnectionService;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
@@ -22,7 +22,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * The landlord's failed messages (bills, receipts, WhatsApp invitations) that still need attention: list, resend to
+ * The landlord's failed messages (bills, receipts, WhatsApp / SMS invitations) that still need attention: list, resend to
  * the tenant's current email / phone, dismiss. One leaves the list when it's sent, dismissed, replaced by a newer
  * message for the same thing on the same channel, or no longer wanted (bill void, invitation accepted).
  */
@@ -30,7 +30,7 @@ class FailedMessages
 {
     public function __construct(
         private Visibility $visibility,
-        private WhatsAppConnectionService $whatsapp,
+        private Senders $senders,
         private TenantAuthTokenService $tokens,
     ) {}
 
@@ -68,7 +68,7 @@ class FailedMessages
     /**
      * Why this can't be resent (and what to fix), or null when it can.
      *
-     * @return array{reason: string, message: string}|null reason: status | void | invitation | whatsapp | contact
+     * @return array{reason: string, message: string}|null reason: status | void | invitation | whatsapp | sms | contact
      */
     public function blocked(NotificationDelivery $delivery): ?array
     {
@@ -79,7 +79,7 @@ class FailedMessages
             $delivery->status !== 'failed' => ['reason' => 'status', 'message' => 'This message is already sent or on its way.'],
             $delivery->notifiable instanceof Invoice && $delivery->notifiable->isVoid() => ['reason' => 'void', 'message' => 'This bill was voided, so it can\'t be sent.'],
             $invitation && ! $this->tokens->findValid($delivery->payload['token'] ?? '', TenantAuthToken::PURPOSE_INVITATION) => ['reason' => 'invitation', 'message' => 'This invitation link has expired or was already used. Send a new invitation.'],
-            $delivery->channel === NotificationChannel::WhatsApp && ! $this->whatsapp->isActive() => ['reason' => 'whatsapp', 'message' => 'WhatsApp isn\'t connected. Connect your number first.'],
+            $delivery->channel !== NotificationChannel::Email && ! $this->senders->isActive($delivery->channel) => ['reason' => $delivery->channel->value, 'message' => $this->senders->unavailableReason($delivery->channel)],
             ! $this->recipient($delivery) => ['reason' => 'contact', 'message' => NotificationChannels::missingRecipient($delivery->channel).' Add it first.'],
             default => null,
         };

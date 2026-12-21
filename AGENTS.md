@@ -93,8 +93,8 @@ Produced end to end by `php artisan billing:run --date=2026-10-01` after `migrat
 
 ## Next steps (in order)
 
-1. **More notifications** — SMS (Africa's Talking) sender; payment receipts (`PaymentRecorded`) and
-   tenant invitations (`TenantInvitationIssued`) by email + WhatsApp (new templates).
+1. ~~**More notifications**~~ — done: SMS via each landlord's Africa's Talking account (`docs/SMS.md`), receipts and
+   invitations by email + WhatsApp + SMS.
 2. **Rest of the admin API** in the same pattern — properties, units, charge rates, tenants +
    invitations, leases, meter readings; policies so caretakers only see their properties.
 3. **SPA auth endpoints** (cookie login/logout for the React portals, both guards; bearer tokens for the admin API exist).

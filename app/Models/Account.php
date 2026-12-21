@@ -17,6 +17,7 @@ class Account extends Model
     protected $fillable = [
         'name', 'slug', 'email', 'phone', 'currency', 'timezone',
         'invoice_prefix', 'billing_day', 'payment_due_days', 'status', 'settings',
+        'whatsapp_enabled', 'sms_enabled', 'whatsapp_blocked_at', 'whatsapp_blocked_by', 'sms_blocked_at', 'sms_blocked_by',
     ];
 
     protected function casts(): array
@@ -25,6 +26,10 @@ class Account extends Model
             'settings' => 'array',
             'billing_day' => 'integer',
             'payment_due_days' => 'integer',
+            'whatsapp_enabled' => 'boolean',
+            'sms_enabled' => 'boolean',
+            'whatsapp_blocked_at' => 'datetime',
+            'sms_blocked_at' => 'datetime',
         ];
     }
 
