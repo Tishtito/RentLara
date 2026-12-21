@@ -39,7 +39,7 @@ class SendAlertsTest extends TestCase
         $this->actingAsAdmin();
     }
 
-    public function test_invitation_lists_email_and_whatsapp(): void
+    public function test_invitation_lists_email_whatsapp_and_sms(): void
     {
         $this->connectWhatsApp($this->kims);
         $this->fakeWhatsApp();
@@ -48,6 +48,7 @@ class SendAlertsTest extends TestCase
             ->assertJsonPath('messages', [
                 ['channel' => 'email', 'to' => 'jane@rentflow.test', 'sending' => true, 'note' => null],
                 ['channel' => 'whatsapp', 'to' => '+254712345678', 'sending' => true, 'note' => null],
+                ['channel' => 'sms', 'to' => null, 'sending' => false, 'note' => "SMS isn't connected (Settings → SMS)."],
             ]);
     }
 
@@ -76,8 +77,9 @@ class SendAlertsTest extends TestCase
         $invoice = $this->asKims(fn () => Invoice::firstOrFail());
 
         $this->postJson("/api/admin/invoices/{$invoice->id}/resend")->assertAccepted()
-            ->assertJsonCount(2, 'messages')
-            ->assertJsonPath('messages.1.to', '+254712345678');
+            ->assertJsonCount(3, 'messages')
+            ->assertJsonPath('messages.1.to', '+254712345678')
+            ->assertJsonPath('messages.2', ['channel' => 'sms', 'to' => null, 'sending' => false, 'note' => "SMS isn't connected (Settings → SMS)."]);
 
         $this->postJson("/api/admin/invoices/{$invoice->id}/resend", ['channels' => ['email']])->assertAccepted()
             ->assertJsonPath('messages', [['channel' => 'email', 'to' => 'jane@rentflow.test', 'sending' => true, 'note' => null]]);

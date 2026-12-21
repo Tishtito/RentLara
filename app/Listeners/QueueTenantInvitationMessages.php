@@ -7,8 +7,8 @@ use App\Services\Notifications\TenantInvitationNotificationService;
 use App\Support\CurrentAccount;
 use Illuminate\Contracts\Queue\ShouldQueue;
 
-/** A new invitation link → also send it on WhatsApp when the landlord's number is connected. */
-class QueueTenantInvitationWhatsApp implements ShouldQueue
+/** A new invitation link → also send it on WhatsApp / SMS when the landlord has connected them. */
+class QueueTenantInvitationMessages implements ShouldQueue
 {
     public function __construct(
         private CurrentAccount $context,
@@ -19,7 +19,7 @@ class QueueTenantInvitationWhatsApp implements ShouldQueue
     {
         $this->context->actingAs(
             $event->token->account_id,
-            fn () => $this->notifications->queueWhatsApp($event->token, $event->rawToken),
+            fn () => $this->notifications->queuePhone($event->token, $event->rawToken),
         );
     }
 }

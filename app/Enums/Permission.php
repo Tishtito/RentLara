@@ -34,6 +34,7 @@ enum Permission: string
     case RatesManage = 'rates.manage';
     case SettingsBilling = 'settings.billing';
     case WhatsAppManage = 'whatsapp.manage';
+    case SmsManage = 'sms.manage';
 
     case TeamView = 'team.view';
     case TeamManage = 'team.manage';
@@ -63,6 +64,7 @@ enum Permission: string
             self::RatesManage => 'Change prices',
             self::SettingsBilling => 'Change the billing cycle',
             self::WhatsAppManage => 'Manage the WhatsApp connection',
+            self::SmsManage => 'Manage the SMS (Africa\'s Talking) connection',
             self::TeamView => 'See the team',
             self::TeamManage => 'Add, edit and remove team members',
             self::RolesManage => 'Create and edit roles',
@@ -77,7 +79,7 @@ enum Permission: string
             self::TenantsView, self::TenantsManage, self::LeasesManage => 'Tenants',
             self::ReadingsView, self::ReadingsRecord => 'Meter readings',
             self::PaymentsView, self::PaymentsRecord, self::InvoicesView, self::InvoicesManage, self::BalancesExcuse, self::BalancesAdjust, self::BillingView, self::BillingRun => 'Money',
-            self::RatesView, self::RatesManage, self::SettingsBilling, self::WhatsAppManage => 'Settings',
+            self::RatesView, self::RatesManage, self::SettingsBilling, self::WhatsAppManage, self::SmsManage => 'Settings',
             self::TeamView, self::TeamManage, self::RolesManage => 'Team',
         };
     }

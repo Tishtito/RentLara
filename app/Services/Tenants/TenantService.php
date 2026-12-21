@@ -111,7 +111,7 @@ class TenantService
             ->get());
     }
 
-    /** The tenant's chosen channels, or the landlord's default (email + WhatsApp). */
+    /** The tenant's chosen channels, or the landlord's default (email + WhatsApp + SMS; each only once connected). */
     public function notificationChannels(Tenant $tenant): array
     {
         if ($tenant->notification_channels) {
@@ -120,7 +120,7 @@ class TenantService
 
         $settings = Account::query()->whereKey($tenant->account_id)->value('settings') ?? [];
 
-        return $settings['notification_channels'] ?? ['email', 'whatsapp'];
+        return $settings['notification_channels'] ?? ['email', 'whatsapp', 'sms'];
     }
 
     /** Emails are stored lower-case so portal login matching is case-insensitive. */

@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\NotificationChannel;
 use App\Events\Commands\WhatsAppStatusesReceived;
 use App\Models\Account;
+use App\Services\Messaging\DefaultSenderWebhooks;
 use App\Services\WhatsApp\WhatsAppWebhookService;
 use Dedoc\Scramble\Attributes\Group;
 use Illuminate\Http\JsonResponse;
@@ -48,6 +50,39 @@ class WhatsAppWebhookController extends Controller
 
         if ($statuses !== []) {
             WhatsAppStatusesReceived::dispatch($account->id, $statuses);
+        }
+
+        return response()->json(['received' => true]);
+    }
+
+    /**
+     * Webhook verification (Rentflow's default number).
+     *
+     * Like the landlord one, for the Meta app of Rentflow's default WhatsApp number (verify token from
+     * Platform → Messaging → Default accounts).
+     *
+     * @unauthenticated
+     */
+    public function verifyDefault(Request $request, DefaultSenderWebhooks $webhooks): Response
+    {
+        abort_unless($webhooks->verifyWhatsAppChallenge($request->query('hub_mode'), $request->query('hub_verify_token')), 403);
+
+        return response((string) $request->query('hub_challenge'), 200, ['Content-Type' => 'text/plain']);
+    }
+
+    /**
+     * WhatsApp delivery statuses (Rentflow's default number).
+     *
+     * Signed with the default Meta app's secret, else 403. Each status is applied to the landlord whose message it is.
+     *
+     * @unauthenticated
+     */
+    public function storeDefault(Request $request, DefaultSenderWebhooks $webhooks): JsonResponse
+    {
+        abort_unless($webhooks->verifyWhatsAppSignature($request->getContent(), $request->header('X-Hub-Signature-256')), 403);
+
+        foreach ($webhooks->byAccount(NotificationChannel::WhatsApp, $this->webhooks->statuses($request->json()->all())) as $accountId => $statuses) {
+            WhatsAppStatusesReceived::dispatch($accountId, $statuses);
         }
 
         return response()->json(['received' => true]);

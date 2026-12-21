@@ -51,6 +51,8 @@ erDiagram
 | `invoices` / `invoice_items` | The monthly bill and its lines, with readings and rates snapshotted. |
 | `payments` | Money received (M-Pesa, bank, cash) against a lease. A confirmed payment gets `receipt_number` (`RCT-{year}-000001`, per account) and `balance_after` (the lease balance just after it, frozen for the receipt). |
 | `notification_deliveries` | One row per message per channel (email / SMS / WhatsApp) with delivery status. |
+| `platform_whatsapp_connections` / `platform_sms_connections` | Rentflow's default WhatsApp number / Africa's Talking account (super admins, one row each, not account-scoped); used by landlords without their own (`Messaging\Senders`). |
+| `sms_connections` | A landlord's own Africa's Talking account: `username`, `api_key` (encrypted), `sender_id`, `webhook_token` (delivery-report URL), last `balance`, status. |
 
 ## How the paper bill maps to the schema
 
@@ -140,7 +142,7 @@ that was open when it arrived, which updates that invoice's `amount_paid` and st
 
 ## Not yet included (natural next tables)
 
-Expenses/maintenance requests, deposit refunds, M-Pesa C2B/STK callback logs, per-account SMS/WhatsApp credentials (currently in `accounts.settings`), and a general `audit_logs` table.
+Expenses/maintenance requests, deposit refunds, M-Pesa C2B/STK callback logs, and a general `audit_logs` table.
 
 ## Landlord subscriptions
 
@@ -158,6 +160,6 @@ State is worked out from the dates, never stored: active through `ends_on`, full
 
 | Table | Holds |
 |---|---|
-| `sent_messages` | One per message that went out to a tenant (resends too): `channel`, `type`, `status`, and from Meta's webhook `billable` + `price_category`. Counted per landlord and month |
+| `sent_messages` | One per message that went out to a tenant (resends too): `channel`, `type`, `status`, and from Meta's webhook `billable` + `price_category`; for SMS the `cost` + `currency` Africa's Talking charged; `via_default` = sent through Rentflow's default (Rentflow pays). Counted per landlord and month |
 | `whatsapp_prices` | Meta's price per message in USD by `category`, from `effective_from`. Platform-owned |
 | `whatsapp_costs` | What Meta reports a landlord's number cost in a `month`, in their Meta `currency`; `error` = why the last fetch failed |

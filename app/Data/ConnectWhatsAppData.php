@@ -9,7 +9,8 @@ namespace App\Data;
 final readonly class ConnectWhatsAppData
 {
     public function __construct(
-        public int $accountId,
+        /** Null = Rentflow's default number (super admins). */
+        public ?int $accountId,
         public string $phoneNumberId,
         public string $businessAccountId,
         public ?string $accessToken = null,

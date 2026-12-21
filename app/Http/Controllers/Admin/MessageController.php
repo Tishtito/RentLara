@@ -35,7 +35,7 @@ class MessageController extends Controller
             /** Tenant name or unit. */
             'search' => ['nullable', 'string', 'max:100'],
             /** email or whatsapp */
-            'channel' => ['nullable', 'in:email,whatsapp'],
+            'channel' => ['nullable', 'in:email,whatsapp,sms'],
         ]);
 
         return AdminDeliveryResource::collection($this->messages->list($request->user(), $filters));

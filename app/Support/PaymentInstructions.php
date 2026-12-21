@@ -64,6 +64,33 @@ final class PaymentInstructions
     }
 
     /**
+     * The first way to pay on one line, for an SMS: "Pay by M-Pesa Paybill 123456, account 7-7". Null when nothing is set.
+     *
+     * @param  array<string, mixed>|null  $details
+     */
+    public static function short(?array $details, ?string $unitNumber): ?string
+    {
+        $method = self::for($details, $unitNumber)['methods'][0] ?? null;
+
+        if (! $method) {
+            return null;
+        }
+
+        $text = 'Pay by '.$method['title'];
+
+        foreach ($method['lines'] as $line) {
+            $text .= match ($line['label']) {
+                'Account number' => ", account {$line['value']}",
+                'Name', 'Account name' => " ({$line['value']})",
+                'Bank', 'Branch' => ", {$line['value']}",
+                default => " {$line['value']}",
+            };
+        }
+
+        return $text;
+    }
+
+    /**
      * @param  list<array{0: string, 1: string|null, 2: bool}>  $lines  label, value, can be copied; empty values are left out
      * @return array{key: string, title: string, lines: list<array{label: string, value: string, copy: bool}>}
      */

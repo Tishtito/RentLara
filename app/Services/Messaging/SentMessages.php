@@ -5,22 +5,45 @@ namespace App\Services\Messaging;
 use App\Enums\NotificationChannel;
 use App\Models\NotificationDelivery;
 use App\Models\SentMessage;
+use App\Services\Notifications\NotificationDeliveryService;
 
 /** Counts every message that goes out to a tenant, resends included (current account). */
 class SentMessages
 {
     private const RANK = ['sent' => 0, 'failed' => 1, 'delivered' => 2];
 
-    public function recordDelivery(NotificationDelivery $delivery): void
+    /**
+     * @param  array{cost: string, currency: ?string}|null  $cost  what the provider charged (SMS)
+     * @param  bool  $viaDefault  sent through Rentflow's default number / account (Rentflow pays)
+     */
+    public function recordDelivery(NotificationDelivery $delivery, ?array $cost = null, bool $viaDefault = false): void
     {
         SentMessage::query()->create([
             'account_id' => $delivery->account_id,
             'notification_delivery_id' => $delivery->id,
             'channel' => $delivery->channel->value,
+            'via_default' => $viaDefault,
             'type' => $delivery->type,
             'provider_message_id' => $delivery->provider_message_id,
+            'cost' => $cost['cost'] ?? null,
+            'currency' => $cost['currency'] ?? null,
             'sent_at' => $delivery->sent_at,
         ]);
+    }
+
+    /** An Africa's Talking delivery report: how far the SMS got (never backwards). */
+    public function applySmsStatus(array $report): void
+    {
+        $message = empty($report['id']) ? null : SentMessage::query()
+            ->where('channel', NotificationChannel::Sms->value)
+            ->where('provider_message_id', $report['id'])
+            ->first();
+
+        $new = NotificationDeliveryService::smsStatus($report['status'] ?? null);
+
+        if ($message && $new && self::RANK[$new] > self::RANK[$message->status]) {
+            $message->forceFill(['status' => $new])->save();
+        }
     }
 
     /**

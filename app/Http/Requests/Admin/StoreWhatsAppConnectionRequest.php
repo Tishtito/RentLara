@@ -17,8 +17,13 @@ class StoreWhatsAppConnectionRequest extends FormRequest
 
     public function rules(): array
     {
-        // The token and secret can be left out when updating, to keep the stored ones.
-        $required = WhatsAppConnection::query()->exists() ? 'nullable' : 'required';
+        return self::fields(WhatsAppConnection::query()->exists());
+    }
+
+    /** Shared with Rentflow's default number. The token and secret can be left out once stored, to keep them. */
+    public static function fields(bool $stored): array
+    {
+        $required = $stored ? 'nullable' : 'required';
 
         return [
             /**

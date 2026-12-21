@@ -356,7 +356,7 @@ Besides the standard Laravel settings, `.env` has:
 
 ## Roadmap
 
-1. SMS (Africa's Talking); payment receipts and tenant invitations on email + WhatsApp
+1. ~~SMS (Africa's Talking); payment receipts and tenant invitations on email + WhatsApp~~ (done, see `docs/SMS.md`)
 2. Admin API for properties, units, rates, tenants, leases and meter readings
 3. Cookie login for the React portals
 4. Tenant portal API

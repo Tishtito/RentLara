@@ -171,8 +171,34 @@ class MessageUsageTest extends TestCase
         $this->assertFalse(Schema::hasTable('sent_messages'));
         DB::table('notification_deliveries')->insert(['account_id' => $this->kims->id, 'type' => 'bill_issued', 'channel' => 'whatsapp', 'recipient' => '+254', 'status' => 'failed', 'sent_at' => now()]);
         $migration->up();
+        // Columns a later migration (SMS) added to sent_messages.
+        Schema::table('sent_messages', function ($table) {
+            $table->decimal('cost', 10, 4)->nullable();
+            $table->char('currency', 3)->nullable();
+        });
 
         $this->assertSame([1, 0], [$this->kimsRow()['email'], $this->kimsRow()['whatsapp']]);
+    }
+
+    public function test_sms_are_counted_with_what_africas_talking_charged(): void
+    {
+        $this->sent(['channel' => 'sms', 'cost' => '0.8000', 'currency' => 'KES']);
+        $this->sent(['channel' => 'sms', 'cost' => '0.8000', 'currency' => 'KES', 'status' => 'delivered']);
+        $this->sent(['channel' => 'sms', 'cost' => '1.6000', 'currency' => 'KES']); // two parts
+        $this->sent(['channel' => 'sms', 'cost' => '0.8000', 'currency' => 'KES', 'sent_at' => '2026-10-31 20:00:00']); // October in Nairobi
+        app(CurrentAccount::class)->actingAs($this->kims, fn () => DB::table('sms_connections')->insert([
+            'account_id' => $this->kims->id, 'username' => 'kims', 'api_key' => encrypt('k'), 'webhook_token' => 't', 'status' => 'active',
+        ]));
+
+        $usage = $this->usage();
+        $row = collect($usage['accounts'])->firstWhere('account_id', $this->kims->id);
+
+        $this->assertSame([3, '3.20', true], [$row['sms'], $row['sms_cost'], $row['sms_connected']]);
+        $this->assertSame([3, '3.20'], [$usage['totals']['sms'], $usage['totals']['sms_cost']]);
+
+        $this->getJson('/api/platform/sms-connections')->assertOk()
+            ->assertJsonPath('data.0.username', 'kims')
+            ->assertJsonMissingPath('data.0.api_key');
     }
 
     public function test_only_super_admins(): void
@@ -180,6 +206,7 @@ class MessageUsageTest extends TestCase
         $this->actingAsAdmin();
         $this->getJson('/api/platform/message-usage')->assertForbidden();
         $this->getJson('/api/platform/whatsapp-prices')->assertForbidden();
+        $this->getJson('/api/platform/sms-connections')->assertForbidden();
         $this->putJson('/api/platform/whatsapp-prices', ['category' => 'utility', 'price' => '1', 'effective_from' => '2026-11-01'])->assertForbidden();
     }
 

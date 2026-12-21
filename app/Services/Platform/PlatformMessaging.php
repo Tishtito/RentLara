@@ -102,4 +102,25 @@ class PlatformMessaging
                 return $c;
             });
     }
+
+    /** Each landlord's Africa's Talking account (username, sender ID, last balance). Never the API key. */
+    public function smsConnections()
+    {
+        return DB::table('sms_connections')
+            ->join('accounts', 'accounts.id', '=', 'sms_connections.account_id')
+            ->orderBy('accounts.name')
+            ->get([
+                'sms_connections.account_id', 'accounts.name as account_name', 'sms_connections.status',
+                'sms_connections.username', 'sms_connections.sender_id', 'sms_connections.balance',
+                'sms_connections.verified_at', 'sms_connections.updated_at',
+            ])
+            ->map(function ($c) {
+                $since = now()->subDays(7);
+                $deliveries = fn () => DB::table('notification_deliveries')->where('account_id', $c->account_id)->where('channel', 'sms')->where('created_at', '>=', $since);
+                $c->sent_7d = $deliveries()->whereIn('status', ['sent', 'delivered'])->count();
+                $c->failed_7d = $deliveries()->where('status', 'failed')->count();
+
+                return $c;
+            });
+    }
 }

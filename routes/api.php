@@ -18,6 +18,7 @@ use App\Http\Controllers\Admin\RegistrationController;
 use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\SessionController as AdminSessionController;
 use App\Http\Controllers\Admin\SetupController;
+use App\Http\Controllers\Admin\SmsConnectionController;
 use App\Http\Controllers\Admin\SubscriptionController as AdminSubscriptionController;
 use App\Http\Controllers\Admin\TeamController;
 use App\Http\Controllers\Admin\TenantController;
@@ -29,6 +30,7 @@ use App\Http\Controllers\Platform\AuditLogController;
 use App\Http\Controllers\Platform\BillingRunController as PlatformBillingRunController;
 use App\Http\Controllers\Platform\DeliveryController as PlatformDeliveryController;
 use App\Http\Controllers\Platform\MessageUsageController;
+use App\Http\Controllers\Platform\MessagingDefaultController;
 use App\Http\Controllers\Platform\OverviewController as PlatformOverviewController;
 use App\Http\Controllers\Platform\RoleTemplateController;
 use App\Http\Controllers\Platform\SubscriptionController as PlatformSubscriptionController;
@@ -41,6 +43,7 @@ use App\Http\Controllers\Portal\PasswordResetController as PortalPasswordResetCo
 use App\Http\Controllers\Portal\PaymentController as PortalPaymentController;
 use App\Http\Controllers\Portal\SessionController as PortalSessionController;
 use App\Http\Controllers\Portal\TokenController as PortalTokenController;
+use App\Http\Controllers\SmsWebhookController;
 use App\Http\Controllers\WhatsAppWebhookController;
 use Illuminate\Support\Facades\Route;
 
@@ -159,6 +162,12 @@ Route::middleware(['auth:sanctum', 'actor:user', 'account', 'subscription'])->pr
     Route::get('whatsapp', [WhatsAppConnectionController::class, 'show']);
     Route::put('whatsapp', [WhatsAppConnectionController::class, 'update']);
     Route::delete('whatsapp', [WhatsAppConnectionController::class, 'destroy']);
+    Route::patch('whatsapp/status', [WhatsAppConnectionController::class, 'status']);
+
+    Route::get('sms', [SmsConnectionController::class, 'show']);
+    Route::put('sms', [SmsConnectionController::class, 'update']);
+    Route::delete('sms', [SmsConnectionController::class, 'destroy']);
+    Route::patch('sms/status', [SmsConnectionController::class, 'status']);
 });
 
 // Platform (super admins): every landlord account, billing, messaging, platform admins, activity log.
@@ -184,6 +193,15 @@ Route::middleware(['auth:sanctum', 'actor:user', 'super'])->prefix('platform')->
     Route::post('deliveries/retry-failed', [PlatformDeliveryController::class, 'retryFailed']);
     Route::post('deliveries/{delivery}/retry', [PlatformDeliveryController::class, 'retry'])->whereNumber('delivery');
     Route::get('whatsapp-connections', [PlatformDeliveryController::class, 'whatsapp']);
+    Route::get('sms-connections', [PlatformDeliveryController::class, 'sms']);
+
+    Route::get('messaging-defaults/whatsapp', [MessagingDefaultController::class, 'whatsapp']);
+    Route::put('messaging-defaults/whatsapp', [MessagingDefaultController::class, 'updateWhatsApp']);
+    Route::delete('messaging-defaults/whatsapp', [MessagingDefaultController::class, 'destroyWhatsApp']);
+    Route::get('messaging-defaults/sms', [MessagingDefaultController::class, 'sms']);
+    Route::put('messaging-defaults/sms', [MessagingDefaultController::class, 'updateSms']);
+    Route::delete('messaging-defaults/sms', [MessagingDefaultController::class, 'destroySms']);
+    Route::patch('accounts/{account}/messaging', [MessagingDefaultController::class, 'block'])->whereNumber('account');
 
     Route::get('message-usage', [MessageUsageController::class, 'index']);
     Route::get('whatsapp-prices', [MessageUsageController::class, 'prices']);
@@ -220,3 +238,15 @@ Route::middleware('throttle:120,1')->group(function () {
     Route::get('webhooks/whatsapp/{account:slug}', [WhatsAppWebhookController::class, 'verify'])->name('webhooks.whatsapp');
     Route::post('webhooks/whatsapp/{account:slug}', [WhatsAppWebhookController::class, 'store']);
 });
+
+// Rentflow's default WhatsApp number / SMS account (messages of many landlords).
+Route::middleware('throttle:240,1')->prefix('webhooks/platform')->group(function () {
+    Route::get('whatsapp', [WhatsAppWebhookController::class, 'verifyDefault'])->name('webhooks.platform.whatsapp');
+    Route::post('whatsapp', [WhatsAppWebhookController::class, 'storeDefault']);
+    Route::post('sms/{token}', [SmsWebhookController::class, 'storeDefault'])->name('webhooks.platform.sms');
+});
+
+// Africa's Talking SMS delivery reports: one URL per landlord, authenticated by the random token in it.
+Route::middleware('throttle:240,1')
+    ->post('webhooks/sms/{account:slug}/{token}', [SmsWebhookController::class, 'store'])
+    ->name('webhooks.sms');

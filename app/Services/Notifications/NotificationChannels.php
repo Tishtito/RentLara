@@ -4,23 +4,23 @@ namespace App\Services\Notifications;
 
 use App\Enums\NotificationChannel;
 use App\Models\Tenant;
+use App\Services\Messaging\Senders;
 use App\Services\Tenants\TenantService;
-use App\Services\WhatsApp\WhatsAppConnectionService;
 
 /** Which channels a tenant's messages (bills, receipts) go out on, and to which address. */
 class NotificationChannels
 {
-    /** Channels with a working sender. SMS joins this list when its sender exists. */
-    public const SUPPORTED = [NotificationChannel::Email, NotificationChannel::WhatsApp];
+    /** Channels with a working sender. */
+    public const SUPPORTED = [NotificationChannel::Email, NotificationChannel::WhatsApp, NotificationChannel::Sms];
 
     public function __construct(
         private TenantService $tenants,
-        private WhatsAppConnectionService $whatsapp,
+        private Senders $senders,
     ) {}
 
     /**
-     * The tenant's preferred channels that can be sent today. WhatsApp only when the landlord has
-     * connected their own number; otherwise the tenant just gets the email.
+     * The tenant's preferred channels that can be sent today. WhatsApp / SMS only when the landlord has a sender
+     * (their own or Rentflow's default, and not turned off; see Senders); otherwise the tenant just gets the email.
      *
      * @return list<NotificationChannel>
      */
@@ -31,8 +31,20 @@ class NotificationChannels
         return array_values(array_filter(
             self::SUPPORTED,
             fn (NotificationChannel $channel) => in_array($channel->value, $preferred, true)
-                && ($channel !== NotificationChannel::WhatsApp || $this->whatsapp->isActive()),
+                && $this->isConnected($channel),
         ));
+    }
+
+    /** Email always works; WhatsApp and SMS need a sender (own or Rentflow's default, not turned off). */
+    public function isConnected(NotificationChannel $channel): bool
+    {
+        return $channel === NotificationChannel::Email || $this->senders->isActive($channel);
+    }
+
+    /** Why a channel can't be used now (not connected, turned off by the landlord or by Rentflow), for the landlord. */
+    public function unavailableReason(NotificationChannel $channel): string
+    {
+        return $channel === NotificationChannel::Email ? '' : (string) $this->senders->unavailableReason($channel);
     }
 
     /** Email address or phone number; null / empty when the tenant has none. */

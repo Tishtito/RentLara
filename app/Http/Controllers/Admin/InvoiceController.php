@@ -12,6 +12,7 @@ use App\Models\Invoice;
 use App\Services\Billing\InvoiceDirectory;
 use App\Services\Billing\InvoicePdf;
 use App\Services\Notifications\MessagePlan;
+use App\Services\Notifications\NotificationChannels;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -82,7 +83,7 @@ class InvoiceController extends Controller
     /**
      * Resend a bill.
      *
-     * Sends the bill again by email and/or WhatsApp (default: the tenant's usual channels), to the
+     * Sends the bill again by email, WhatsApp and/or SMS (default: the tenant's usual channels), to the
      * tenant's current contact details. Each send shows in the bill's `deliveries`. `messages` lists each
      * channel: where it goes (`to`), or why it was skipped (`sending: false`, `note`).
      */
@@ -92,7 +93,7 @@ class InvoiceController extends Controller
         $request->validate([
             /** Leave out for the tenant's usual channels. */
             'channels' => ['nullable', 'array', 'min:1'],
-            'channels.*' => [Rule::in([NotificationChannel::Email->value, NotificationChannel::WhatsApp->value])],
+            'channels.*' => [Rule::in(array_map(fn (NotificationChannel $c) => $c->value, NotificationChannels::SUPPORTED))],
         ]);
 
         InvoiceResendRequested::dispatch($invoice->id, $request->input('channels'));

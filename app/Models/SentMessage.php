@@ -13,12 +13,12 @@ class SentMessage extends Model
     public $timestamps = false;
 
     protected $fillable = [
-        'account_id', 'notification_delivery_id', 'channel', 'type', 'provider_message_id', 'status',
-        'price_category', 'billable', 'sent_at',
+        'account_id', 'notification_delivery_id', 'channel', 'via_default', 'type', 'provider_message_id', 'status',
+        'price_category', 'billable', 'cost', 'currency', 'sent_at',
     ];
 
     protected function casts(): array
     {
-        return ['billable' => 'boolean', 'sent_at' => 'datetime'];
+        return ['via_default' => 'boolean', 'billable' => 'boolean', 'cost' => 'decimal:4', 'sent_at' => 'datetime'];
     }
 }

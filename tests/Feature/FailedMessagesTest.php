@@ -233,7 +233,7 @@ class FailedMessagesTest extends TestCase
         $this->postJson('/api/admin/messages/failed/resend')->assertAccepted()
             ->assertJsonPath('messages.0', ['channel' => 'email', 'to' => null, 'count' => 1, 'sending' => true, 'note' => null])
             ->assertJsonPath('messages.1.sending', false)
-            ->assertJsonPath('messages.1.note', "WhatsApp isn't connected. Connect your number first.");
+            ->assertJsonPath('messages.1.note', "WhatsApp isn't connected (Settings → WhatsApp).");
         $this->assertListed([$whatsapp->id]);
         Mail::assertSent(InvoiceIssuedMail::class, 2); // the billing run's, then this one
 

@@ -5,20 +5,19 @@ namespace App\Services\Notifications;
 use App\Enums\NotificationChannel;
 use App\Models\Tenant;
 use App\Services\Tenants\TenantService;
-use App\Services\WhatsApp\WhatsAppConnectionService;
 
 /**
  * What a send action will deliver, per channel, for the admin screens' "sent" alert. Read-only and
  * follows the same rules as the senders, so the alert matches what is queued. Sending itself is
  * queued, so `sending: true` means "on its way", not "delivered".
  *
- * Each line: ['channel' => 'email'|'whatsapp', 'to' => ?string, 'sending' => bool, 'note' => ?string]
+ * Each line: ['channel' => 'email'|'whatsapp'|'sms', 'to' => ?string, 'sending' => bool, 'note' => ?string]
  */
 class MessagePlan
 {
     public function __construct(
         private TenantService $tenants,
-        private WhatsAppConnectionService $whatsapp,
+        private NotificationChannels $channels,
     ) {}
 
     /**
@@ -44,18 +43,23 @@ class MessagePlan
     }
 
     /**
-     * Portal invitations: always by email (an email is required to invite), plus WhatsApp on the
-     * same rules as TenantInvitationNotificationService::queueWhatsApp.
+     * Portal invitations: always by email (an email is required to invite), plus WhatsApp and SMS on the
+     * same rules as TenantInvitationNotificationService::queuePhone.
      *
      * @return list<array{channel: string, to: ?string, sending: bool, note: ?string}>
      */
     public function forInvitation(Tenant $tenant): array
     {
-        $whatsapp = in_array(NotificationChannel::WhatsApp->value, $this->tenants->notificationChannels($tenant), true)
-            ? $this->line($tenant, NotificationChannel::WhatsApp)
-            : self::skipped(NotificationChannel::WhatsApp, "The tenant doesn't get WhatsApp messages.");
+        $preferred = $this->tenants->notificationChannels($tenant);
+        $lines = [$this->line($tenant, NotificationChannel::Email)];
 
-        return [$this->line($tenant, NotificationChannel::Email), $whatsapp];
+        foreach (TenantInvitationNotificationService::PHONE_CHANNELS as $channel) {
+            $lines[] = in_array($channel->value, $preferred, true)
+                ? $this->line($tenant, $channel)
+                : self::skipped($channel, "The tenant doesn't get {$this->label($channel)} messages.");
+        }
+
+        return $lines;
     }
 
     /**
@@ -76,8 +80,8 @@ class MessagePlan
 
     private function line(Tenant $tenant, NotificationChannel $channel): array
     {
-        if ($channel === NotificationChannel::WhatsApp && ! $this->whatsapp->isActive()) {
-            return self::skipped($channel, "WhatsApp isn't connected (Settings → WhatsApp).");
+        if (! $this->channels->isConnected($channel)) {
+            return self::skipped($channel, $this->channels->unavailableReason($channel));
         }
 
         $to = NotificationChannels::recipient($tenant, $channel);
@@ -92,6 +96,10 @@ class MessagePlan
 
     private function label(NotificationChannel $channel): string
     {
-        return $channel === NotificationChannel::WhatsApp ? 'WhatsApp' : $channel->value;
+        return match ($channel) {
+            NotificationChannel::WhatsApp => 'WhatsApp',
+            NotificationChannel::Sms => 'SMS',
+            NotificationChannel::Email => 'email',
+        };
     }
 }

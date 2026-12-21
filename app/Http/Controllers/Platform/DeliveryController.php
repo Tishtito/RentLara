@@ -91,4 +91,15 @@ class DeliveryController extends Controller
     {
         return response()->json(['data' => $messaging->whatsappConnections()]);
     }
+
+    /**
+     * List SMS accounts.
+     *
+     * Each landlord's Africa's Talking account: status, username, sender ID, balance at the last check and SMS sent /
+     * failed in the last 7 days. Never includes the API key.
+     */
+    public function sms(PlatformMessaging $messaging): JsonResponse
+    {
+        return response()->json(['data' => $messaging->smsConnections()]);
+    }
 }
